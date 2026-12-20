@@ -1,0 +1,455 @@
+
+import { useState } from "react";
+import {
+  User,
+  Bell,
+  Palette,
+  Shield,
+  Globe,
+  Save,
+  Moon,
+  Sun,
+  Mail,
+  Smartphone,
+  Lock,
+  Clock,
+} from "lucide-react";
+
+function Settings() {
+  const [activeTab, setActiveTab] = useState("profile");
+
+  const [profile, setProfile] = useState({
+    name: "CALANDER User",
+    email: "user@example.com",
+    bio: "Welcome to my productivity space.",
+  });
+
+  const [preferences, setPreferences] = useState({
+    theme: "light",
+    language: "English",
+    timezone: "Asia/Kolkata",
+    dateFormat: "DD/MM/YYYY",
+  });
+
+  const [notifications, setNotifications] = useState({
+    email: true,
+    push: true,
+    taskReminders: true,
+    eventReminders: true,
+    weeklySummary: false,
+  });
+
+  const [message, setMessage] = useState("");
+
+  const tabs = [
+    { id: "profile", label: "Profile", Icon: User },
+    { id: "appearance", label: "Appearance", Icon: Palette },
+    { id: "notifications", label: "Notifications", Icon: Bell },
+    { id: "preferences", label: "Preferences", Icon: Globe },
+    { id: "security", label: "Security", Icon: Shield },
+  ];
+
+  const updateProfile = (field, value) => {
+    setProfile((previous) => ({
+      ...previous,
+      [field]: value,
+    }));
+  };
+
+  const updatePreference = (field, value) => {
+    setPreferences((previous) => ({
+      ...previous,
+      [field]: value,
+    }));
+  };
+
+  const updateNotification = (field) => {
+    setNotifications((previous) => ({
+      ...previous,
+      [field]: !previous[field],
+    }));
+  };
+
+  const saveSettings = (event) => {
+    event.preventDefault();
+
+    // Temporary confirmation.
+    // Database saving will be added later.
+    setMessage("Settings updated in this session!");
+    
+    setTimeout(() => {
+      setMessage("");
+    }, 3000);
+  };
+
+  const renderProfile = () => (
+    <div className="settings-panel">
+
+      <h2>Profile Information</h2>
+      <p>Manage your personal information.</p>
+
+      <div className="profile-avatar">
+        <User size={38} />
+      </div>
+
+      <div className="settings-form-group">
+        <label htmlFor="profile-name">Full Name</label>
+        <input
+          id="profile-name"
+          type="text"
+          value={profile.name}
+          onChange={(event) =>
+            updateProfile("name", event.target.value)
+          }
+        />
+      </div>
+
+      <div className="settings-form-group">
+        <label htmlFor="profile-email">Email Address</label>
+        <input
+          id="profile-email"
+          type="email"
+          value={profile.email}
+          onChange={(event) =>
+            updateProfile("email", event.target.value)
+          }
+        />
+      </div>
+
+      <div className="settings-form-group">
+        <label htmlFor="profile-bio">About Me</label>
+        <textarea
+          id="profile-bio"
+          rows="4"
+          value={profile.bio}
+          onChange={(event) =>
+            updateProfile("bio", event.target.value)
+          }
+        />
+      </div>
+
+    </div>
+  );
+
+  const renderAppearance = () => (
+    <div className="settings-panel">
+
+      <h2>Appearance</h2>
+      <p>Customize how CALANDER looks.</p>
+
+      <div className="settings-option">
+        <div className="settings-option-info">
+          <Sun size={21} />
+          <div>
+            <h3>Light Theme</h3>
+            <p>Use a bright and clean appearance.</p>
+          </div>
+        </div>
+
+        <input
+          type="radio"
+          name="theme"
+          checked={preferences.theme === "light"}
+          onChange={() => updatePreference("theme", "light")}
+        />
+      </div>
+
+      <div className="settings-option">
+        <div className="settings-option-info">
+          <Moon size={21} />
+          <div>
+            <h3>Dark Theme</h3>
+            <p>Use a darker appearance.</p>
+          </div>
+        </div>
+
+        <input
+          type="radio"
+          name="theme"
+          checked={preferences.theme === "dark"}
+          onChange={() => updatePreference("theme", "dark")}
+        />
+      </div>
+
+      <div className="settings-option">
+        <div className="settings-option-info">
+          <Palette size={21} />
+          <div>
+            <h3>Accent Color</h3>
+            <p>Default CALANDER accent color.</p>
+          </div>
+        </div>
+
+        <span className="accent-preview"></span>
+      </div>
+
+    </div>
+  );
+
+  const renderNotifications = () => {
+    const notificationOptions = [
+      {
+        id: "email",
+        title: "Email Notifications",
+        description: "Receive important updates by email.",
+        Icon: Mail,
+      },
+      {
+        id: "push",
+        title: "Push Notifications",
+        description: "Receive notifications in your browser.",
+        Icon: Smartphone,
+      },
+      {
+        id: "taskReminders",
+        title: "Task Reminders",
+        description: "Get reminders about upcoming tasks.",
+        Icon: Clock,
+      },
+      {
+        id: "eventReminders",
+        title: "Event Reminders",
+        description: "Get reminders before scheduled events.",
+        Icon: Bell,
+      },
+      {
+        id: "weeklySummary",
+        title: "Weekly Summary",
+        description: "Receive a weekly productivity overview.",
+        Icon: Globe,
+      },
+    ];
+
+    return (
+      <div className="settings-panel">
+
+        <h2>Notifications</h2>
+        <p>Choose which notifications you want to receive.</p>
+
+        {notificationOptions.map((option) => {
+          const Icon = option.Icon;
+
+          return (
+            <div className="settings-option" key={option.id}>
+
+              <div className="settings-option-info">
+                <Icon size={21} />
+
+                <div>
+                  <h3>{option.title}</h3>
+                  <p>{option.description}</p>
+                </div>
+              </div>
+
+              <input
+                type="checkbox"
+                checked={notifications[option.id]}
+                onChange={() => updateNotification(option.id)}
+              />
+
+            </div>
+          );
+        })}
+
+      </div>
+    );
+  };
+
+  const renderPreferences = () => (
+    <div className="settings-panel">
+
+      <h2>General Preferences</h2>
+      <p>Configure your regional and calendar preferences.</p>
+
+      <div className="settings-form-group">
+        <label htmlFor="language">Language</label>
+
+        <select
+          id="language"
+          value={preferences.language}
+          onChange={(event) =>
+            updatePreference("language", event.target.value)
+          }
+        >
+          <option value="English">English</option>
+          <option value="Hindi">Hindi</option>
+        </select>
+      </div>
+
+      <div className="settings-form-group">
+        <label htmlFor="timezone">Time Zone</label>
+
+        <select
+          id="timezone"
+          value={preferences.timezone}
+          onChange={(event) =>
+            updatePreference("timezone", event.target.value)
+          }
+        >
+          <option value="Asia/Kolkata">
+            India Standard Time (IST)
+          </option>
+          <option value="UTC">UTC</option>
+          <option value="Europe/London">
+            London
+          </option>
+          <option value="America/New_York">
+            New York
+          </option>
+        </select>
+      </div>
+
+      <div className="settings-form-group">
+        <label htmlFor="date-format">Date Format</label>
+
+        <select
+          id="date-format"
+          value={preferences.dateFormat}
+          onChange={(event) =>
+            updatePreference("dateFormat", event.target.value)
+          }
+        >
+          <option value="DD/MM/YYYY">DD/MM/YYYY</option>
+          <option value="MM/DD/YYYY">MM/DD/YYYY</option>
+          <option value="YYYY-MM-DD">YYYY-MM-DD</option>
+        </select>
+      </div>
+
+    </div>
+  );
+
+  const renderSecurity = () => (
+    <div className="settings-panel">
+
+      <h2>Security</h2>
+      <p>Manage your account security.</p>
+
+      <div className="settings-option">
+        <div className="settings-option-info">
+          <Lock size={21} />
+
+          <div>
+            <h3>Password</h3>
+            <p>Change your account password.</p>
+          </div>
+        </div>
+
+        <button
+          className="secondary-button"
+          type="button"
+          disabled
+        >
+          Coming Soon
+        </button>
+      </div>
+
+      <div className="settings-option">
+        <div className="settings-option-info">
+          <Shield size={21} />
+
+          <div>
+            <h3>Two-Factor Authentication</h3>
+            <p>Add another layer of account security.</p>
+          </div>
+        </div>
+
+        <button
+          className="secondary-button"
+          type="button"
+          disabled
+        >
+          Coming Soon
+        </button>
+      </div>
+
+    </div>
+  );
+
+  const renderActivePanel = () => {
+    switch (activeTab) {
+      case "profile":
+        return renderProfile();
+      case "appearance":
+        return renderAppearance();
+      case "notifications":
+        return renderNotifications();
+      case "preferences":
+        return renderPreferences();
+      case "security":
+        return renderSecurity();
+      default:
+        return renderProfile();
+    }
+  };
+
+  return (
+    <div className="settings-page">
+
+      <div className="page-header">
+        <div>
+          <h1>Settings</h1>
+          <p>
+            Manage your account, preferences and application settings.
+          </p>
+        </div>
+      </div>
+
+      <div className="settings-layout">
+
+        <aside className="settings-sidebar">
+
+          {tabs.map((tab) => {
+            const Icon = tab.Icon;
+
+            return (
+              <button
+                key={tab.id}
+                className={
+                  activeTab === tab.id
+                    ? "settings-tab active"
+                    : "settings-tab"
+                }
+                onClick={() => setActiveTab(tab.id)}
+              >
+                <Icon size={19} />
+                {tab.label}
+              </button>
+            );
+          })}
+
+        </aside>
+
+        <form
+          className="settings-content"
+          onSubmit={saveSettings}
+        >
+
+          {renderActivePanel()}
+
+          <div className="settings-footer">
+
+            <button
+              type="submit"
+              className="primary-button"
+            >
+              <Save size={17} />
+              Save Changes
+            </button>
+
+            {message && (
+              <span className="settings-message">
+                {message}
+              </span>
+            )}
+
+          </div>
+
+        </form>
+
+      </div>
+
+    </div>
+  );
+}
+
+export default Settings;
