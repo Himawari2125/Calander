@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import {
   User,
@@ -15,31 +14,62 @@ import {
   Clock,
 } from "lucide-react";
 
-function Settings() {
-  const [activeTab, setActiveTab] = useState("profile");
+const STORAGE_KEY = "calander_settings";
 
-  const [profile, setProfile] = useState({
+const defaultSettings = {
+  profile: {
     name: "CALANDER User",
     email: "user@example.com",
     bio: "Welcome to my productivity space.",
-  });
-
-  const [preferences, setPreferences] = useState({
+  },
+  preferences: {
     theme: "light",
     language: "English",
     timezone: "Asia/Kolkata",
     dateFormat: "DD/MM/YYYY",
-  });
-
-  const [notifications, setNotifications] = useState({
+  },
+  notifications: {
     email: true,
     push: true,
     taskReminders: true,
     eventReminders: true,
     weeklySummary: false,
-  });
+  },
+};
 
+function loadSettings() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+
+    if (!saved) return defaultSettings;
+
+    const parsed = JSON.parse(saved);
+
+    return {
+      profile: {
+        ...defaultSettings.profile,
+        ...(parsed.profile || {}),
+      },
+      preferences: {
+        ...defaultSettings.preferences,
+        ...(parsed.preferences || {}),
+      },
+      notifications: {
+        ...defaultSettings.notifications,
+        ...(parsed.notifications || {}),
+      },
+    };
+  } catch {
+    return defaultSettings;
+  }
+}
+
+function Settings() {
+  const [activeTab, setActiveTab] = useState("profile");
+  const [settings, setSettings] = useState(loadSettings);
   const [message, setMessage] = useState("");
+
+  const { profile, preferences, notifications } = settings;
 
   const tabs = [
     { id: "profile", label: "Profile", Icon: User },
@@ -49,42 +79,61 @@ function Settings() {
     { id: "security", label: "Security", Icon: Shield },
   ];
 
+  // Update profile information.
   const updateProfile = (field, value) => {
-    setProfile((previous) => ({
+    setSettings((previous) => ({
       ...previous,
-      [field]: value,
+      profile: {
+        ...previous.profile,
+        [field]: value,
+      },
     }));
+
+    setMessage("");
   };
 
+  // Update application preferences.
   const updatePreference = (field, value) => {
-    setPreferences((previous) => ({
+    setSettings((previous) => ({
       ...previous,
-      [field]: value,
+      preferences: {
+        ...previous.preferences,
+        [field]: value,
+      },
     }));
+
+    setMessage("");
   };
 
+  // Update notification preferences.
   const updateNotification = (field) => {
-    setNotifications((previous) => ({
+    setSettings((previous) => ({
       ...previous,
-      [field]: !previous[field],
+      notifications: {
+        ...previous.notifications,
+        [field]: !previous.notifications[field],
+      },
     }));
+
+    setMessage("");
   };
 
+  // Save settings permanently in localStorage.
   const saveSettings = (event) => {
     event.preventDefault();
 
-    // Temporary confirmation.
-    // Database saving will be added later.
-    setMessage("Settings updated in this session!");
-    
-    setTimeout(() => {
-      setMessage("");
-    }, 3000);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+
+      setMessage("Settings saved successfully!");
+    } catch (error) {
+      console.error("Unable to save settings:", error);
+      setMessage("Unable to save settings. Please try again.");
+    }
   };
 
   const renderProfile = () => (
     <div className="settings-panel">
-
       <h2>Profile Information</h2>
       <p>Manage your personal information.</p>
 
@@ -97,6 +146,7 @@ function Settings() {
         <input
           id="profile-name"
           type="text"
+          maxLength={100}
           value={profile.name}
           onChange={(event) =>
             updateProfile("name", event.target.value)
@@ -121,19 +171,18 @@ function Settings() {
         <textarea
           id="profile-bio"
           rows="4"
+          maxLength={500}
           value={profile.bio}
           onChange={(event) =>
             updateProfile("bio", event.target.value)
           }
         />
       </div>
-
     </div>
   );
 
   const renderAppearance = () => (
     <div className="settings-panel">
-
       <h2>Appearance</h2>
       <p>Customize how CALANDER looks.</p>
 
@@ -182,7 +231,6 @@ function Settings() {
 
         <span className="accent-preview"></span>
       </div>
-
     </div>
   );
 
@@ -222,7 +270,6 @@ function Settings() {
 
     return (
       <div className="settings-panel">
-
         <h2>Notifications</h2>
         <p>Choose which notifications you want to receive.</p>
 
@@ -231,10 +278,8 @@ function Settings() {
 
           return (
             <div className="settings-option" key={option.id}>
-
               <div className="settings-option-info">
                 <Icon size={21} />
-
                 <div>
                   <h3>{option.title}</h3>
                   <p>{option.description}</p>
@@ -245,25 +290,22 @@ function Settings() {
                 type="checkbox"
                 checked={notifications[option.id]}
                 onChange={() => updateNotification(option.id)}
+                aria-label={option.title}
               />
-
             </div>
           );
         })}
-
       </div>
     );
   };
 
   const renderPreferences = () => (
     <div className="settings-panel">
-
       <h2>General Preferences</h2>
       <p>Configure your regional and calendar preferences.</p>
 
       <div className="settings-form-group">
         <label htmlFor="language">Language</label>
-
         <select
           id="language"
           value={preferences.language}
@@ -278,7 +320,6 @@ function Settings() {
 
       <div className="settings-form-group">
         <label htmlFor="timezone">Time Zone</label>
-
         <select
           id="timezone"
           value={preferences.timezone}
@@ -290,18 +331,13 @@ function Settings() {
             India Standard Time (IST)
           </option>
           <option value="UTC">UTC</option>
-          <option value="Europe/London">
-            London
-          </option>
-          <option value="America/New_York">
-            New York
-          </option>
+          <option value="Europe/London">London</option>
+          <option value="America/New_York">New York</option>
         </select>
       </div>
 
       <div className="settings-form-group">
         <label htmlFor="date-format">Date Format</label>
-
         <select
           id="date-format"
           value={preferences.dateFormat}
@@ -314,20 +350,17 @@ function Settings() {
           <option value="YYYY-MM-DD">YYYY-MM-DD</option>
         </select>
       </div>
-
     </div>
   );
 
   const renderSecurity = () => (
     <div className="settings-panel">
-
       <h2>Security</h2>
       <p>Manage your account security.</p>
 
       <div className="settings-option">
         <div className="settings-option-info">
           <Lock size={21} />
-
           <div>
             <h3>Password</h3>
             <p>Change your account password.</p>
@@ -346,7 +379,6 @@ function Settings() {
       <div className="settings-option">
         <div className="settings-option-info">
           <Shield size={21} />
-
           <div>
             <h3>Two-Factor Authentication</h3>
             <p>Add another layer of account security.</p>
@@ -361,7 +393,6 @@ function Settings() {
           Coming Soon
         </button>
       </div>
-
     </div>
   );
 
@@ -384,7 +415,6 @@ function Settings() {
 
   return (
     <div className="settings-page">
-
       <div className="page-header">
         <div>
           <h1>Settings</h1>
@@ -395,39 +425,38 @@ function Settings() {
       </div>
 
       <div className="settings-layout">
-
         <aside className="settings-sidebar">
-
           {tabs.map((tab) => {
             const Icon = tab.Icon;
 
             return (
               <button
+                type="button"
                 key={tab.id}
                 className={
                   activeTab === tab.id
                     ? "settings-tab active"
                     : "settings-tab"
                 }
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  setMessage("");
+                }}
               >
                 <Icon size={19} />
                 {tab.label}
               </button>
             );
           })}
-
         </aside>
 
         <form
           className="settings-content"
           onSubmit={saveSettings}
         >
-
           {renderActivePanel()}
 
           <div className="settings-footer">
-
             <button
               type="submit"
               className="primary-button"
@@ -437,17 +466,13 @@ function Settings() {
             </button>
 
             {message && (
-              <span className="settings-message">
+              <span className="settings-message" role="status">
                 {message}
               </span>
             )}
-
           </div>
-
         </form>
-
       </div>
-
     </div>
   );
 }

@@ -1,4 +1,5 @@
 
+import { useState } from "react";
 import {
   CalendarDays,
   CheckCircle2,
@@ -12,7 +13,7 @@ import {
 import TaskCard from "../components/TaskCard";
 import Calendar from "../components/Calendar";
 
-const dashboardTasks = [
+const initialTasks = [
   {
     id: 1,
     title: "Complete Machine Learning assignment",
@@ -20,6 +21,7 @@ const dashboardTasks = [
     category: "Study",
     priority: "High",
     deadline: "Today",
+    completed: false,
   },
   {
     id: 2,
@@ -28,6 +30,7 @@ const dashboardTasks = [
     category: "Project",
     priority: "Medium",
     deadline: "Today",
+    completed: false,
   },
   {
     id: 3,
@@ -36,6 +39,7 @@ const dashboardTasks = [
     category: "Personal",
     priority: "Low",
     deadline: "Tomorrow",
+    completed: false,
   },
 ];
 
@@ -63,17 +67,36 @@ const upcomingEvents = [
   },
 ];
 
-function Dashboard() {
-  const completedTasks = 8;
-  const totalTasks = 12;
+function Dashboard({ setActivePage }) {
+  const [tasks, setTasks] = useState(initialTasks);
 
-  const completionPercentage = Math.round(
-    (completedTasks / totalTasks) * 100
-  );
+  const completedTasks = tasks.filter((task) => task.completed).length;
+  const totalTasks = tasks.length;
+
+  const completionPercentage =
+    totalTasks > 0
+      ? Math.round((completedTasks / totalTasks) * 100)
+      : 0;
+
+  const activeGoals = 4;
+
+  const handleTaskComplete = (taskId, completed) => {
+    setTasks((previousTasks) =>
+      previousTasks.map((task) =>
+        task.id === taskId ? { ...task, completed } : task
+      )
+    );
+  };
+
+  const navigateTo = (page) => {
+    if (setActivePage) {
+      setActivePage(page);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
 
   return (
     <div className="dashboard-page">
-
       {/* Welcome Header */}
       <div className="dashboard-header">
         <div>
@@ -88,7 +111,11 @@ function Dashboard() {
           </p>
         </div>
 
-        <button className="primary-button">
+        <button
+          type="button"
+          className="primary-button"
+          onClick={() => navigateTo("tasks")}
+        >
           <Plus size={18} />
           Create New
         </button>
@@ -96,7 +123,6 @@ function Dashboard() {
 
       {/* Statistics */}
       <div className="dashboard-stats">
-
         <div className="stat-card">
           <div className="stat-icon blue">
             <CheckCircle2 size={22} />
@@ -134,7 +160,7 @@ function Dashboard() {
             <p>Task Completion</p>
             <h2>{completionPercentage}%</h2>
             <span className="stat-description">
-              Overall progress
+              Dashboard task progress
             </span>
           </div>
         </div>
@@ -146,36 +172,36 @@ function Dashboard() {
 
           <div>
             <p>Active Goals</p>
-            <h2>4</h2>
+            <h2>{activeGoals}</h2>
             <span className="stat-description">
               Goals in progress
             </span>
           </div>
         </div>
-
       </div>
 
       {/* Main Dashboard Content */}
       <div className="dashboard-content">
-
         {/* Tasks */}
         <section className="dashboard-section tasks-section">
-
           <div className="section-header">
             <div>
               <h2>Today's Tasks</h2>
               <p>Keep moving forward with your priorities.</p>
             </div>
 
-            <a href="#tasks" className="view-all-link">
+            <button
+              type="button"
+              className="view-all-link"
+              onClick={() => navigateTo("tasks")}
+            >
               View all
               <ArrowRight size={16} />
-            </a>
+            </button>
           </div>
 
           <div className="dashboard-task-list">
-
-            {dashboardTasks.map((task) => (
+            {tasks.map((task) => (
               <TaskCard
                 key={task.id}
                 title={task.title}
@@ -183,16 +209,17 @@ function Dashboard() {
                 category={task.category}
                 priority={task.priority}
                 deadline={task.deadline}
+                completed={task.completed}
+                onComplete={(completed) =>
+                  handleTaskComplete(task.id, completed)
+                }
               />
             ))}
-
           </div>
-
         </section>
 
         {/* Calendar */}
         <section className="dashboard-section calendar-section">
-
           <div className="section-header">
             <div>
               <h2>Calendar</h2>
@@ -201,31 +228,30 @@ function Dashboard() {
           </div>
 
           <Calendar />
-
         </section>
-
       </div>
 
       {/* Upcoming Events */}
       <section className="dashboard-section upcoming-section">
-
         <div className="section-header">
           <div>
             <h2>Upcoming Events</h2>
             <p>Here is what is coming up next.</p>
           </div>
 
-          <a href="#calendar" className="view-all-link">
+          <button
+            type="button"
+            className="view-all-link"
+            onClick={() => navigateTo("calendar")}
+          >
             View calendar
             <ArrowRight size={16} />
-          </a>
+          </button>
         </div>
 
         <div className="upcoming-events-list">
-
           {upcomingEvents.map((event) => (
             <div className="upcoming-event" key={event.id}>
-
               <div className="event-indicator"></div>
 
               <div className="event-information">
@@ -242,14 +268,10 @@ function Dashboard() {
                 <Clock size={15} />
                 {event.time}
               </div>
-
             </div>
           ))}
-
         </div>
-
       </section>
-
     </div>
   );
 }

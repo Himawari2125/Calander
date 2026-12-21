@@ -1,34 +1,39 @@
 
 import { useState } from "react";
 
-// Layout components
+// Components
 import Navbar from "./components/Navbar";
 import Sidebar from "./components/Sidebar";
 import Footer from "./components/Footer";
 
-// Application pages
+// Pages
 import Dashboard from "./pages/Dashboard";
+import CalendarPage from "./pages/Calendar";
+import Tasks from "./pages/Tasks";
 import Academic from "./pages/Academic";
 import Notes from "./pages/Notes";
-import Tasks from "./pages/Tasks";
+import Projects from "./pages/Projects";
+import Goals from "./pages/Goals";
+import Analytics from "./pages/Analytics";
 import Settings from "./pages/Settings";
 
 function App() {
   const [activePage, setActivePage] = useState("dashboard");
+  const [isMobileOpen, setIsMobileOpen] = useState(false);
 
-  // Display the selected page
+  // Close mobile sidebar
+  const closeMobileSidebar = () => {
+    setIsMobileOpen(false);
+  };
+
+  // Navigate to selected page
   const renderPage = () => {
     switch (activePage) {
       case "dashboard":
         return <Dashboard />;
 
       case "calendar":
-        return (
-          <div className="placeholder-page">
-            <h1>Calendar</h1>
-            <p>Calendar module is coming soon.</p>
-          </div>
-        );
+        return <CalendarPage />;
 
       case "tasks":
         return <Tasks />;
@@ -40,28 +45,13 @@ function App() {
         return <Notes />;
 
       case "projects":
-        return (
-          <div className="placeholder-page">
-            <h1>Projects</h1>
-            <p>Project management module is coming soon.</p>
-          </div>
-        );
+        return <Projects />;
 
       case "goals":
-        return (
-          <div className="placeholder-page">
-            <h1>Goals</h1>
-            <p>Goal tracking module is coming soon.</p>
-          </div>
-        );
+        return <Goals />;
 
       case "analytics":
-        return (
-          <div className="placeholder-page">
-            <h1>Analytics</h1>
-            <p>Productivity analytics module is coming soon.</p>
-          </div>
-        );
+        return <Analytics />;
 
       case "settings":
         return <Settings />;
@@ -74,22 +64,30 @@ function App() {
   return (
     <div className="app-layout">
 
-      {/* Sidebar navigation */}
+      {/* Sidebar */}
       <Sidebar
         activePage={activePage}
         setActivePage={setActivePage}
+        isMobileOpen={isMobileOpen}
+        onClose={closeMobileSidebar}
       />
 
-      {/* Main application area */}
+      {/* Main Application */}
       <div className="app-main">
 
-        <Navbar />
+        {/* Navbar */}
+        <Navbar
+          setActivePage={setActivePage}
+          onMenuClick={() => setIsMobileOpen(true)}
+        />
 
+        {/* Page Content */}
         <main className="main-content">
           {renderPage()}
         </main>
 
-        <Footer />
+        {/* Footer */}
+        <Footer setActivePage={setActivePage} />
 
       </div>
     </div>

@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Plus,
   Search,
@@ -14,9 +14,11 @@ import {
   Clock,
 } from "lucide-react";
 
+const STORAGE_KEY = "calander_tasks";
+
 const initialTasks = [
   {
-    id: 1,
+    id: "sample-1",
     title: "Complete Machine Learning assignment",
     description: "Finish the clustering practical.",
     category: "Study",
@@ -25,7 +27,7 @@ const initialTasks = [
     completed: false,
   },
   {
-    id: 2,
+    id: "sample-2",
     title: "Review project progress",
     description: "Check development tasks and milestones.",
     category: "Project",
@@ -34,7 +36,7 @@ const initialTasks = [
     completed: false,
   },
   {
-    id: 3,
+    id: "sample-3",
     title: "Organize weekly schedule",
     description: "Plan activities for the coming week.",
     category: "Personal",
@@ -44,22 +46,74 @@ const initialTasks = [
   },
 ];
 
-function Tasks() {
-  const [tasks, setTasks] = useState(initialTasks);
+const emptyForm = {
+  title: "",
+  description: "",
+  category: "Study",
+  priority: "Medium",
+  deadline: "",
+};
 
+function loadTasks() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+
+    if (!saved) return initialTasks;
+
+    const parsed = JSON.parse(saved);
+
+    if (!Array.isArray(parsed)) return initialTasks;
+
+    return parsed.map((task) => ({
+      ...task,
+      title: task.title || "",
+      description: task.description || "",
+      category: task.category || "Study",
+      priority: task.priority || "Medium",
+      deadline: task.deadline || "",
+      completed: Boolean(task.completed),
+    }));
+  } catch {
+    return initialTasks;
+  }
+}
+
+function formatDate(date) {
+  if (!date) return "No deadline";
+
+  const parsedDate = new Date(`${date}T00:00:00`);
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return "No deadline";
+  }
+
+  return parsedDate.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function Tasks() {
+  const [tasks, setTasks] = useState(loadTasks);
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState("All");
 
   const [showEditor, setShowEditor] = useState(false);
-  const [editingTask, setEditingTask] = useState(null);
+  const [editingTaskId, setEditingTaskId] = useState(null);
 
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [category, setCategory] = useState("Study");
-  const [priority, setPriority] = useState("Medium");
-  const [deadline, setDeadline] = useState("");
+  const [form, setForm] = useState({ ...emptyForm });
 
-  // Calculate task statistics
+  // Save tasks automatically whenever they change.
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+    } catch (error) {
+      console.error("Unable to save tasks:", error);
+    }
+  }, [tasks]);
+
+  // Calculate task statistics.
   const totalTasks = tasks.length;
 
   const completedTasks = tasks.filter(
@@ -68,90 +122,106 @@ function Tasks() {
 
   const pendingTasks = totalTasks - completedTasks;
 
-  const completionPercentage =
-    totalTasks === 0
-      ? 0
-      : Math.round((completedTasks / totalTasks) * 100);
+  const completionPercentage = totalTasks === 0
+    ? 0
+    : Math.round((completedTasks / totalTasks) * 100);
 
-  // Filter and search tasks
-  const filteredTasks = tasks.filter((task) => {
-    const matchesSearch =
-      task.title.toLowerCase().includes(search.toLowerCase()) ||
-      task.description.toLowerCase().includes(search.toLowerCase());
+  // Search and filter tasks.
+  const filteredTasks = useMemo(() => {
+    return tasks.filter((task) => {
+      const searchText = search.toLowerCase();
 
-    const matchesFilter =
-      activeFilter === "All" ||
-      (activeFilter === "Pending" && !task.completed) ||
-      (activeFilter === "Completed" && task.completed) ||
-      task.priority === activeFilter;
+      const matchesSearch =
+        task.title.toLowerCase().includes(searchText) ||
+        task.description.toLowerCase().includes(searchText) ||
+        task.category.toLowerCase().includes(searchText);
 
-    return matchesSearch && matchesFilter;
-  });
+      const matchesFilter =
+        activeFilter === "All" ||
+        (activeFilter === "Pending" && !task.completed) ||
+        (activeFilter === "Completed" && task.completed) ||
+        task.priority === activeFilter;
 
-  // Open new task form
+      return matchesSearch && matchesFilter;
+    });
+  }, [tasks, search, activeFilter]);
+
+  // Close editor and reset form.
+  const closeEditor = () => {
+    setShowEditor(false);
+    setEditingTaskId(null);
+    setForm({ ...emptyForm });
+  };
+
+  // Open new task form.
   const openNewTask = () => {
-    setEditingTask(null);
-    setTitle("");
-    setDescription("");
-    setCategory("Study");
-    setPriority("Medium");
-    setDeadline("");
+    setEditingTaskId(null);
+    setForm({ ...emptyForm });
     setShowEditor(true);
   };
 
-  // Open existing task for editing
+  // Open existing task for editing.
   const openEditTask = (task) => {
-    setEditingTask(task);
-    setTitle(task.title);
-    setDescription(task.description);
-    setCategory(task.category);
-    setPriority(task.priority);
-    setDeadline(task.deadline);
+    setEditingTaskId(task.id);
+
+    setForm({
+      title: task.title,
+      description: task.description,
+      category: task.category,
+      priority: task.priority,
+      deadline: task.deadline,
+    });
+
     setShowEditor(true);
   };
 
-  // Save or update task
+  // Update form fields.
+  const updateForm = (field, value) => {
+    setForm((previous) => ({
+      ...previous,
+      [field]: value,
+    }));
+  };
+
+  // Create or update task.
   const saveTask = (event) => {
     event.preventDefault();
 
-    if (!title.trim()) return;
+    const trimmedTitle = form.title.trim();
 
-    if (editingTask) {
+    if (!trimmedTitle) return;
+
+    const updatedTask = {
+      ...form,
+      title: trimmedTitle,
+      description: form.description.trim(),
+    };
+
+    if (editingTaskId !== null) {
       setTasks((previousTasks) =>
         previousTasks.map((task) =>
-          task.id === editingTask.id
-            ? {
-                ...task,
-                title,
-                description,
-                category,
-                priority,
-                deadline,
-              }
+          task.id === editingTaskId
+            ? { ...task, ...updatedTask }
             : task
         )
       );
     } else {
       const newTask = {
-        id: Date.now(),
-        title,
-        description,
-        category,
-        priority,
-        deadline,
+        id: crypto.randomUUID(),
+        ...updatedTask,
         completed: false,
       };
 
       setTasks((previousTasks) => [
-        ...previousTasks,
         newTask,
+        ...previousTasks,
       ]);
     }
 
-    setShowEditor(false);
+    closeEditor();
   };
 
-  // Complete or reopen task
+  // Complete or reopen task.
   const toggleTask = (id) => {
     setTasks((previousTasks) =>
       previousTasks.map((task) =>
@@ -162,24 +232,16 @@ function Tasks() {
     );
   };
 
-  // Delete task
+  // Delete task.
   const deleteTask = (id) => {
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this task?"
+    );
+
+    if (!confirmed) return;
+
     setTasks((previousTasks) =>
       previousTasks.filter((task) => task.id !== id)
-    );
-  };
-
-  // Format deadline for display
-  const formatDate = (date) => {
-    if (!date) return "No deadline";
-
-    return new Date(`${date}T00:00:00`).toLocaleDateString(
-      "en-IN",
-      {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      }
     );
   };
 
@@ -196,6 +258,7 @@ function Tasks() {
         </div>
 
         <button
+          type="button"
           className="primary-button"
           onClick={openNewTask}
         >
@@ -256,7 +319,7 @@ function Tasks() {
           <Search size={19} />
 
           <input
-            type="text"
+            type="search"
             placeholder="Search tasks..."
             value={search}
             onChange={(event) => setSearch(event.target.value)}
@@ -274,6 +337,7 @@ function Tasks() {
             "Low",
           ].map((filter) => (
             <button
+              type="button"
               key={filter}
               className={
                 activeFilter === filter
@@ -281,6 +345,7 @@ function Tasks() {
                   : "task-filter"
               }
               onClick={() => setActiveFilter(filter)}
+              aria-pressed={activeFilter === filter}
             >
               {filter}
             </button>
@@ -302,6 +367,7 @@ function Tasks() {
           >
 
             <button
+              type="button"
               className="task-status-button"
               onClick={() => toggleTask(task.id)}
               aria-label={
@@ -309,6 +375,7 @@ function Tasks() {
                   ? "Mark task as pending"
                   : "Complete task"
               }
+              aria-pressed={task.completed}
             >
               {task.completed ? (
                 <CheckCircle2 size={23} />
@@ -329,7 +396,9 @@ function Tasks() {
                   {task.category}
                 </span>
 
-                <span className={`task-priority ${task.priority.toLowerCase()}`}>
+                <span
+                  className={`task-priority ${task.priority.toLowerCase()}`}
+                >
                   <Flag size={14} />
                   {task.priority}
                 </span>
@@ -346,16 +415,18 @@ function Tasks() {
             <div className="task-list-actions">
 
               <button
+                type="button"
                 onClick={() => openEditTask(task)}
-                aria-label="Edit task"
+                aria-label={`Edit ${task.title}`}
                 title="Edit task"
               >
                 <Edit3 size={17} />
               </button>
 
               <button
+                type="button"
                 onClick={() => deleteTask(task.id)}
-                aria-label="Delete task"
+                aria-label={`Delete ${task.title}`}
                 title="Delete task"
               >
                 <Trash2 size={17} />
@@ -373,23 +444,41 @@ function Tasks() {
           <ListTodo size={40} />
           <h3>No tasks found</h3>
           <p>Try another filter or create a new task.</p>
+
+          <button
+            type="button"
+            className="primary-button"
+            onClick={openNewTask}
+          >
+            <Plus size={17} />
+            Add Task
+          </button>
         </div>
       )}
 
       {/* Task Editor Modal */}
       {showEditor && (
-        <div className="task-modal-overlay">
+        <div
+          className="task-modal-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              closeEditor();
+            }
+          }}
+        >
 
           <div className="task-modal">
 
             <div className="task-modal-header">
               <h2>
-                {editingTask ? "Edit Task" : "Create New Task"}
+                {editingTaskId !== null
+                  ? "Edit Task"
+                  : "Create New Task"}
               </h2>
 
               <button
                 type="button"
-                onClick={() => setShowEditor(false)}
+                onClick={closeEditor}
                 aria-label="Close"
               >
                 <X size={21} />
@@ -406,8 +495,11 @@ function Tasks() {
                 id="task-title"
                 type="text"
                 placeholder="Enter task title"
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
+                maxLength={150}
+                value={form.title}
+                onChange={(event) =>
+                  updateForm("title", event.target.value)
+                }
                 required
               />
 
@@ -419,8 +511,11 @@ function Tasks() {
                 id="task-description"
                 rows="3"
                 placeholder="Describe your task"
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
+                maxLength={1000}
+                value={form.description}
+                onChange={(event) =>
+                  updateForm("description", event.target.value)
+                }
               />
 
               <label htmlFor="task-category">
@@ -429,8 +524,10 @@ function Tasks() {
 
               <select
                 id="task-category"
-                value={category}
-                onChange={(event) => setCategory(event.target.value)}
+                value={form.category}
+                onChange={(event) =>
+                  updateForm("category", event.target.value)
+                }
               >
                 <option value="Study">Study</option>
                 <option value="Work">Work</option>
@@ -444,8 +541,10 @@ function Tasks() {
 
               <select
                 id="task-priority"
-                value={priority}
-                onChange={(event) => setPriority(event.target.value)}
+                value={form.priority}
+                onChange={(event) =>
+                  updateForm("priority", event.target.value)
+                }
               >
                 <option value="Low">Low</option>
                 <option value="Medium">Medium</option>
@@ -459,8 +558,10 @@ function Tasks() {
               <input
                 id="task-deadline"
                 type="date"
-                value={deadline}
-                onChange={(event) => setDeadline(event.target.value)}
+                value={form.deadline}
+                onChange={(event) =>
+                  updateForm("deadline", event.target.value)
+                }
               />
 
               <div className="task-modal-actions">
@@ -468,7 +569,7 @@ function Tasks() {
                 <button
                   type="button"
                   className="secondary-button"
-                  onClick={() => setShowEditor(false)}
+                  onClick={closeEditor}
                 >
                   Cancel
                 </button>
@@ -477,7 +578,9 @@ function Tasks() {
                   type="submit"
                   className="primary-button"
                 >
-                  {editingTask ? "Update Task" : "Save Task"}
+                  {editingTaskId !== null
+                    ? "Update Task"
+                    : "Save Task"}
                 </button>
 
               </div>

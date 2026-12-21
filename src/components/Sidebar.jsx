@@ -9,90 +9,103 @@ import {
   Target,
   BarChart3,
   Settings,
+  X,
 } from "lucide-react";
 
 const navItems = [
-  {
-    label: "Dashboard",
-    href: "#dashboard",
-    Icon: LayoutDashboard,
-  },
-  {
-    label: "Calendar",
-    href: "#calendar",
-    Icon: CalendarDays,
-  },
-  {
-    label: "Tasks",
-    href: "#tasks",
-    Icon: CheckSquare,
-  },
-  {
-    label: "Academics",
-    href: "#academics",
-    Icon: BookOpen,
-  },
-  {
-    label: "Notes",
-    href: "#notes",
-    Icon: StickyNote,
-  },
-  {
-    label: "Projects",
-    href: "#projects",
-    Icon: FolderKanban,
-  },
-  {
-    label: "Goals",
-    href: "#goals",
-    Icon: Target,
-  },
-  {
-    label: "Analytics",
-    href: "#analytics",
-    Icon: BarChart3,
-  },
+  { id: "dashboard", label: "Dashboard", Icon: LayoutDashboard },
+  { id: "calendar", label: "Calendar", Icon: CalendarDays },
+  { id: "tasks", label: "Tasks", Icon: CheckSquare },
+  { id: "academics", label: "Academics", Icon: BookOpen },
+  { id: "notes", label: "Notes", Icon: StickyNote },
+  { id: "projects", label: "Projects", Icon: FolderKanban },
+  { id: "goals", label: "Goals", Icon: Target },
+  { id: "analytics", label: "Analytics", Icon: BarChart3 },
 ];
 
-function Sidebar() {
+function Sidebar({
+  activePage,
+  setActivePage,
+  isMobileOpen = false,
+  onClose,
+}) {
+  const handleNavigation = (page) => {
+    setActivePage(page);
+
+    if (onClose) {
+      onClose();
+    }
+  };
+
   return (
-    <aside className="sidebar">
-      <div className="sidebar-heading">
-        WORKSPACE
-      </div>
+    <>
+      {isMobileOpen && (
+        <button
+          type="button"
+          className="sidebar-overlay"
+          aria-label="Close sidebar"
+          onClick={onClose}
+        />
+      )}
 
-      <nav className="sidebar-nav">
-        {navItems.map((item) => {
-          const Icon = item.Icon;
+      <aside
+        className={`sidebar ${isMobileOpen ? "mobile-open" : ""}`}
+      >
+        <div className="sidebar-mobile-header">
+          <div className="sidebar-heading">WORKSPACE</div>
 
-          return (
-            <a
-              key={item.label}
-              href={item.href}
-              className={
-                item.label === "Dashboard"
-                  ? "sidebar-link active"
-                  : "sidebar-link"
-              }
-            >
-              <Icon size={19} />
-              <span>{item.label}</span>
-            </a>
-          );
-        })}
-      </nav>
-
-      <div className="sidebar-bottom">
-        <a href="#settings" className="sidebar-link">
-          <Settings size={19} />
-          <span>Settings</span>
-        </a>
-
-        <div className="sidebar-version">
-          CALANDER v1.0
+          <button
+            type="button"
+            className="sidebar-close"
+            onClick={onClose}
+            aria-label="Close sidebar"
+          >
+            <X size={20} />
+          </button>
         </div>
-      </div>
-    </aside>
+
+        <nav className="sidebar-nav">
+          {navItems.map((item) => {
+            const Icon = item.Icon;
+
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleNavigation(item.id)}
+                className={
+                  activePage === item.id
+                    ? "sidebar-link active"
+                    : "sidebar-link"
+                }
+              >
+                <Icon size={19} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="sidebar-bottom">
+          <button
+            type="button"
+            onClick={() => handleNavigation("settings")}
+            className={
+              activePage === "settings"
+                ? "sidebar-link active"
+                : "sidebar-link"
+            }
+          >
+            <Settings size={19} />
+            <span>Settings</span>
+          </button>
+
+          <div className="sidebar-version">
+            CALANDER v1.0
+          </div>
+        </div>
+      </aside>
+    </>
   );
 }
 

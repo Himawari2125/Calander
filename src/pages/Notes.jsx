@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Plus,
   Search,
@@ -13,6 +13,8 @@ import {
   Lightbulb,
   X,
 } from "lucide-react";
+
+const STORAGE_KEY = "calander_notes";
 
 const initialNotes = [
   {
@@ -53,16 +55,24 @@ const initialNotes = [
   },
 ];
 
-const categories = [
-  "All",
-  "Study",
-  "Project",
-  "Personal",
-  "Ideas",
-];
+const categories = ["All", "Study", "Project", "Personal", "Ideas"];
+
+const readNotes = () => {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+
+    if (!saved) return initialNotes;
+
+    const parsed = JSON.parse(saved);
+
+    return Array.isArray(parsed) ? parsed : initialNotes;
+  } catch {
+    return initialNotes;
+  }
+};
 
 function Notes() {
-  const [notes, setNotes] = useState(initialNotes);
+  const [notes, setNotes] = useState(readNotes);
   const [search, setSearch] = useState("");
   const [activeCategory, setActiveCategory] = useState("All");
   const [showEditor, setShowEditor] = useState(false);
@@ -72,18 +82,42 @@ function Notes() {
   const [content, setContent] = useState("");
   const [category, setCategory] = useState("Study");
 
-  const filteredNotes = notes.filter((note) => {
-    const matchesSearch =
-      note.title.toLowerCase().includes(search.toLowerCase()) ||
-      note.content.toLowerCase().includes(search.toLowerCase());
+  // Save notes whenever they change.
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+    } catch (error) {
+      console.error("Unable to save notes:", error);
+    }
+  }, [notes]);
 
-    const matchesCategory =
-      activeCategory === "All" ||
-      note.category === activeCategory;
+  // Search and filter notes.
+  const filteredNotes = useMemo(() => {
+    return notes.filter((note) => {
+      const searchText = search.toLowerCase();
 
-    return matchesSearch && matchesCategory;
-  });
+      const matchesSearch =
+        (note.title || "").toLowerCase().includes(searchText) ||
+        (note.content || "").toLowerCase().includes(searchText);
 
+      const matchesCategory =
+        activeCategory === "All" ||
+        note.category === activeCategory;
+
+      return matchesSearch && matchesCategory;
+    });
+  }, [notes, search, activeCategory]);
+
+  // Show pinned notes first.
+  const sortedNotes = useMemo(() => {
+    return [...filteredNotes].sort(
+      (a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))
+    );
+  }, [filteredNotes]);
+
+  const pinnedNotes = notes.filter((note) => note.pinned).length;
+
+  // Open a new note editor.
   const openNewNote = () => {
     setEditingNote(null);
     setTitle("");
@@ -92,34 +126,51 @@ function Notes() {
     setShowEditor(true);
   };
 
+  // Open an existing note for editing.
   const openEditNote = (note) => {
     setEditingNote(note);
-    setTitle(note.title);
-    setContent(note.content);
-    setCategory(note.category);
+    setTitle(note.title || "");
+    setContent(note.content || "");
+    setCategory(note.category || "Study");
     setShowEditor(true);
   };
 
+  // Close editor.
+  const closeEditor = () => {
+    setShowEditor(false);
+    setEditingNote(null);
+    setTitle("");
+    setContent("");
+    setCategory("Study");
+  };
+
+  // Create or update a note.
   const saveNote = (event) => {
     event.preventDefault();
 
-    if (!title.trim() || !content.trim()) {
-      return;
-    }
+    const cleanTitle = title.trim();
+    const cleanContent = content.trim();
+
+    if (!cleanTitle || !cleanContent) return;
 
     if (editingNote) {
       setNotes((previousNotes) =>
         previousNotes.map((note) =>
           note.id === editingNote.id
-            ? { ...note, title, content, category }
+            ? {
+                ...note,
+                title: cleanTitle,
+                content: cleanContent,
+                category,
+              }
             : note
         )
       );
     } else {
       const newNote = {
-        id: Date.now(),
-        title,
-        content,
+        id: crypto.randomUUID(),
+        title: cleanTitle,
+        content: cleanContent,
         category,
         date: new Date().toLocaleDateString("en-IN", {
           day: "numeric",
@@ -135,15 +186,23 @@ function Notes() {
       ]);
     }
 
-    setShowEditor(false);
+    closeEditor();
   };
 
+  // Delete a note.
   const deleteNote = (id) => {
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this note?"
+    );
+
+    if (!confirmed) return;
+
     setNotes((previousNotes) =>
       previousNotes.filter((note) => note.id !== id)
     );
   };
 
+  // Pin or unpin a note.
   const togglePin = (id) => {
     setNotes((previousNotes) =>
       previousNotes.map((note) =>
@@ -154,26 +213,25 @@ function Notes() {
     );
   };
 
+  // Select category icon.
   const getCategoryIcon = (noteCategory) => {
     switch (noteCategory) {
       case "Study":
         return <BookOpen size={17} />;
+
       case "Project":
         return <Briefcase size={17} />;
+
       case "Ideas":
         return <Lightbulb size={17} />;
+
       default:
         return <FileText size={17} />;
     }
   };
 
-  const sortedNotes = [...filteredNotes].sort(
-    (a, b) => Number(b.pinned) - Number(a.pinned)
-  );
-
   return (
     <div className="notes-page">
-
       {/* Header */}
       <div className="page-header">
         <div>
@@ -184,6 +242,7 @@ function Notes() {
         </div>
 
         <button
+          type="button"
           className="primary-button"
           onClick={openNewNote}
         >
@@ -198,6 +257,7 @@ function Notes() {
           <div className="stat-icon blue">
             <FileText size={22} />
           </div>
+
           <div>
             <p>Total Notes</p>
             <h2>{notes.length}</h2>
@@ -208,9 +268,10 @@ function Notes() {
           <div className="stat-icon orange">
             <Pin size={22} />
           </div>
+
           <div>
             <p>Pinned Notes</p>
-            <h2>{notes.filter((note) => note.pinned).length}</h2>
+            <h2>{pinnedNotes}</h2>
           </div>
         </div>
       </div>
@@ -219,6 +280,7 @@ function Notes() {
       <div className="notes-toolbar">
         <div className="notes-search">
           <Search size={19} />
+
           <input
             type="text"
             placeholder="Search your notes..."
@@ -232,6 +294,7 @@ function Notes() {
       <div className="notes-categories">
         {categories.map((item) => (
           <button
+            type="button"
             key={item}
             className={
               activeCategory === item
@@ -247,24 +310,20 @@ function Notes() {
 
       {/* Notes Grid */}
       <div className="notes-grid">
-
         {sortedNotes.map((note) => (
           <div className="note-card" key={note.id}>
-
             <div className="note-card-header">
-
               <div className="note-category">
                 {getCategoryIcon(note.category)}
                 <span>{note.category}</span>
               </div>
 
               <div className="note-actions">
-
                 <button
-                  onClick={() => togglePin(note.id)}
-                  aria-label="Pin note"
-                  title="Pin note"
                   type="button"
+                  onClick={() => togglePin(note.id)}
+                  aria-label={note.pinned ? "Unpin note" : "Pin note"}
+                  title={note.pinned ? "Unpin note" : "Pin note"}
                 >
                   <Pin
                     size={17}
@@ -273,42 +332,38 @@ function Notes() {
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => openEditNote(note)}
                   aria-label="Edit note"
                   title="Edit note"
-                  type="button"
                 >
                   <Edit3 size={17} />
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => deleteNote(note.id)}
                   aria-label="Delete note"
                   title="Delete note"
-                  type="button"
                 >
                   <Trash2 size={17} />
                 </button>
-
               </div>
             </div>
 
             <h3>{note.title}</h3>
 
-            <p className="note-content">
-              {note.content}
-            </p>
+            <p className="note-content">{note.content}</p>
 
             <div className="note-date">
               <Clock size={14} />
               {note.date}
             </div>
-
           </div>
         ))}
-
       </div>
 
+      {/* Empty State */}
       {sortedNotes.length === 0 && (
         <div className="empty-notes">
           <FileText size={40} />
@@ -319,29 +374,31 @@ function Notes() {
 
       {/* Note Editor */}
       {showEditor && (
-        <div className="note-modal-overlay">
-
+        <div
+          className="note-modal-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              closeEditor();
+            }
+          }}
+        >
           <div className="note-modal">
-
             <div className="note-modal-header">
               <h2>
                 {editingNote ? "Edit Note" : "Create New Note"}
               </h2>
 
               <button
-                onClick={() => setShowEditor(false)}
-                aria-label="Close editor"
                 type="button"
+                onClick={closeEditor}
+                aria-label="Close editor"
               >
                 <X size={21} />
               </button>
             </div>
 
             <form onSubmit={saveNote}>
-
-              <label htmlFor="note-title">
-                Note Title
-              </label>
+              <label htmlFor="note-title">Note Title</label>
 
               <input
                 id="note-title"
@@ -349,12 +406,11 @@ function Notes() {
                 placeholder="Enter note title"
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
+                maxLength={120}
                 required
               />
 
-              <label htmlFor="note-category">
-                Category
-              </label>
+              <label htmlFor="note-category">Category</label>
 
               <select
                 id="note-category"
@@ -367,9 +423,7 @@ function Notes() {
                 <option value="Ideas">Ideas</option>
               </select>
 
-              <label htmlFor="note-content">
-                Note Content
-              </label>
+              <label htmlFor="note-content">Note Content</label>
 
               <textarea
                 id="note-content"
@@ -381,11 +435,10 @@ function Notes() {
               />
 
               <div className="note-modal-actions">
-
                 <button
                   type="button"
                   className="secondary-button"
-                  onClick={() => setShowEditor(false)}
+                  onClick={closeEditor}
                 >
                   Cancel
                 </button>
@@ -396,16 +449,11 @@ function Notes() {
                 >
                   {editingNote ? "Update Note" : "Save Note"}
                 </button>
-
               </div>
-
             </form>
-
           </div>
-
         </div>
       )}
-
     </div>
   );
 }

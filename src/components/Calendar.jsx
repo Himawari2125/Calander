@@ -6,28 +6,23 @@ function Calendar() {
   const today = new Date();
 
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [selectedDate, setSelectedDate] = useState(today);
+  const [selectedDate, setSelectedDate] = useState(new Date());
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
 
-  // First day of the month
   const firstDay = new Date(year, month, 1).getDay();
-
-  // Total days in the month
   const daysInMonth = new Date(year, month + 1, 0).getDate();
 
   // Convert Sunday-first to Monday-first
   const startingDay = (firstDay + 6) % 7;
 
-  // Month names
-  const monthName = currentDate.toLocaleString("default", {
+  const monthName = currentDate.toLocaleString("en-IN", {
     month: "long",
   });
 
   const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-  // Generate calendar days
   const calendarDays = [];
 
   for (let i = 0; i < startingDay; i++) {
@@ -38,28 +33,36 @@ function Calendar() {
     calendarDays.push(day);
   }
 
-  // Previous month
   const previousMonth = () => {
-    setCurrentDate(new Date(year, month - 1, 1));
+    const newDate = new Date(year, month - 1, 1);
+    setCurrentDate(newDate);
+    setSelectedDate(newDate);
   };
 
-  // Next month
   const nextMonth = () => {
-    setCurrentDate(new Date(year, month + 1, 1));
+    const newDate = new Date(year, month + 1, 1);
+    setCurrentDate(newDate);
+    setSelectedDate(newDate);
   };
 
-  // Check today's date
+  const goToToday = () => {
+    const now = new Date();
+    setCurrentDate(now);
+    setSelectedDate(now);
+  };
+
   const isToday = (day) => {
     return (
+      day !== null &&
       day === today.getDate() &&
       month === today.getMonth() &&
       year === today.getFullYear()
     );
   };
 
-  // Check selected date
   const isSelected = (day) => {
     return (
+      day !== null &&
       day === selectedDate.getDate() &&
       month === selectedDate.getMonth() &&
       year === selectedDate.getFullYear()
@@ -68,37 +71,46 @@ function Calendar() {
 
   return (
     <div className="calendar">
-
-      {/* Calendar Header */}
       <div className="calendar-header">
-
         <h2>{monthName} {year}</h2>
 
         <div className="calendar-navigation">
-          <button onClick={previousMonth} aria-label="Previous month">
+          <button
+            type="button"
+            onClick={goToToday}
+            aria-label="Go to today"
+          >
+            Today
+          </button>
+
+          <button
+            type="button"
+            onClick={previousMonth}
+            aria-label="Previous month"
+          >
             <ChevronLeft size={20} />
           </button>
 
-          <button onClick={nextMonth} aria-label="Next month">
+          <button
+            type="button"
+            onClick={nextMonth}
+            aria-label="Next month"
+          >
             <ChevronRight size={20} />
           </button>
         </div>
-
       </div>
 
-      {/* Weekday Names */}
       <div className="calendar-grid">
-
         {weekdays.map((day) => (
           <div key={day} className="calendar-weekday">
             {day}
           </div>
         ))}
 
-        {/* Calendar Dates */}
         {calendarDays.map((day, index) => (
-
           <button
+            type="button"
             key={index}
             disabled={day === null}
             className={`calendar-day
@@ -113,20 +125,17 @@ function Calendar() {
           >
             {day}
           </button>
-
         ))}
-
       </div>
 
-      {/* Selected Date */}
       <div className="selected-date">
-        Selected: {selectedDate.toLocaleDateString("en-IN", {
+        Selected:{" "}
+        {selectedDate.toLocaleDateString("en-IN", {
           day: "numeric",
           month: "long",
           year: "numeric",
         })}
       </div>
-
     </div>
   );
 }

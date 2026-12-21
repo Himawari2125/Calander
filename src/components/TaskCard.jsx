@@ -1,5 +1,4 @@
 
-import { useState } from "react";
 import {
   CalendarDays,
   Check,
@@ -16,39 +15,30 @@ function TaskCard({
   deadline = "Today",
   completed = false,
   onComplete,
+  onMenuClick,
 }) {
-  const [isCompleted, setIsCompleted] = useState(completed);
+  const priorityClass = String(priority).toLowerCase();
 
   const handleComplete = () => {
-    const newStatus = !isCompleted;
-
-    setIsCompleted(newStatus);
-
     if (onComplete) {
-      onComplete(newStatus);
+      onComplete(!completed);
     }
   };
 
-  const priorityClass = priority.toLowerCase();
-
   return (
-    <div
-      className={`task-card ${isCompleted ? "task-completed" : ""}`}
-    >
+    <div className={`task-card ${completed ? "task-completed" : ""}`}>
       <div className="task-card-main">
 
         <button
+          type="button"
           className="task-checkbox"
           onClick={handleComplete}
           aria-label={
-            isCompleted ? "Mark task incomplete" : "Mark task complete"
+            completed ? "Mark task incomplete" : "Mark task complete"
           }
+          aria-pressed={completed}
         >
-          {isCompleted ? (
-            <Check size={18} />
-          ) : (
-            <Circle size={18} />
-          )}
+          {completed ? <Check size={18} /> : <Circle size={18} />}
         </button>
 
         <div className="task-content">
@@ -57,7 +47,6 @@ function TaskCard({
           <p>{description}</p>
 
           <div className="task-details">
-
             <span className="task-category">
               {category}
             </span>
@@ -71,14 +60,15 @@ function TaskCard({
               <Flag size={14} />
               {priority}
             </span>
-
           </div>
         </div>
 
         <button
+          type="button"
           className="task-menu-button"
           aria-label="More task options"
-          type="button"
+          onClick={onMenuClick}
+          disabled={!onMenuClick}
         >
           <MoreVertical size={19} />
         </button>
