@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import {
   User,
@@ -12,6 +13,7 @@ import {
   Smartphone,
   Lock,
   Clock,
+  Monitor,
 } from "lucide-react";
 
 const STORAGE_KEY = "calander_settings";
@@ -64,7 +66,7 @@ function loadSettings() {
   }
 }
 
-function Settings() {
+function Settings({ onThemeChange }) {
   const [activeTab, setActiveTab] = useState("profile");
   const [settings, setSettings] = useState(loadSettings);
   const [message, setMessage] = useState("");
@@ -79,7 +81,6 @@ function Settings() {
     { id: "security", label: "Security", Icon: Shield },
   ];
 
-  // Update profile information.
   const updateProfile = (field, value) => {
     setSettings((previous) => ({
       ...previous,
@@ -92,7 +93,6 @@ function Settings() {
     setMessage("");
   };
 
-  // Update application preferences.
   const updatePreference = (field, value) => {
     setSettings((previous) => ({
       ...previous,
@@ -102,10 +102,13 @@ function Settings() {
       },
     }));
 
+    if (field === "theme") {
+      onThemeChange?.(value);
+    }
+
     setMessage("");
   };
 
-  // Update notification preferences.
   const updateNotification = (field) => {
     setSettings((previous) => ({
       ...previous,
@@ -118,13 +121,11 @@ function Settings() {
     setMessage("");
   };
 
-  // Save settings permanently in localStorage.
   const saveSettings = (event) => {
     event.preventDefault();
 
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-
       setMessage("Settings saved successfully!");
     } catch (error) {
       console.error("Unable to save settings:", error);
@@ -181,58 +182,73 @@ function Settings() {
     </div>
   );
 
-  const renderAppearance = () => (
-    <div className="settings-panel">
-      <h2>Appearance</h2>
-      <p>Customize how CALANDER looks.</p>
+  const renderAppearance = () => {
+    const themes = [
+      {
+        id: "light",
+        title: "Light Theme",
+        description: "Use a bright and clean appearance.",
+        Icon: Sun,
+      },
+      {
+        id: "dark",
+        title: "Dark Theme",
+        description: "Use a darker appearance.",
+        Icon: Moon,
+      },
+      {
+        id: "system",
+        title: "System Default",
+        description: "Follow your device's appearance setting.",
+        Icon: Monitor,
+      },
+    ];
 
-      <div className="settings-option">
-        <div className="settings-option-info">
-          <Sun size={21} />
-          <div>
-            <h3>Light Theme</h3>
-            <p>Use a bright and clean appearance.</p>
+    return (
+      <div className="settings-panel">
+        <h2>Appearance</h2>
+        <p>Customize how CALANDER looks.</p>
+
+        {themes.map((theme) => {
+          const Icon = theme.Icon;
+
+          return (
+            <label className="settings-option" key={theme.id}>
+              <div className="settings-option-info">
+                <Icon size={21} />
+                <div>
+                  <h3>{theme.title}</h3>
+                  <p>{theme.description}</p>
+                </div>
+              </div>
+
+              <input
+                type="radio"
+                name="theme"
+                value={theme.id}
+                checked={preferences.theme === theme.id}
+                onChange={() =>
+                  updatePreference("theme", theme.id)
+                }
+              />
+            </label>
+          );
+        })}
+
+        <div className="settings-option">
+          <div className="settings-option-info">
+            <Palette size={21} />
+            <div>
+              <h3>Accent Color</h3>
+              <p>Default CALANDER accent color.</p>
+            </div>
           </div>
+
+          <span className="accent-preview"></span>
         </div>
-
-        <input
-          type="radio"
-          name="theme"
-          checked={preferences.theme === "light"}
-          onChange={() => updatePreference("theme", "light")}
-        />
       </div>
-
-      <div className="settings-option">
-        <div className="settings-option-info">
-          <Moon size={21} />
-          <div>
-            <h3>Dark Theme</h3>
-            <p>Use a darker appearance.</p>
-          </div>
-        </div>
-
-        <input
-          type="radio"
-          name="theme"
-          checked={preferences.theme === "dark"}
-          onChange={() => updatePreference("theme", "dark")}
-        />
-      </div>
-
-      <div className="settings-option">
-        <div className="settings-option-info">
-          <Palette size={21} />
-          <div>
-            <h3>Accent Color</h3>
-            <p>Default CALANDER accent color.</p>
-          </div>
-        </div>
-
-        <span className="accent-preview"></span>
-      </div>
-    </div>
-  );
+    );
+  };
 
   const renderNotifications = () => {
     const notificationOptions = [
@@ -327,9 +343,7 @@ function Settings() {
             updatePreference("timezone", event.target.value)
           }
         >
-          <option value="Asia/Kolkata">
-            India Standard Time (IST)
-          </option>
+          <option value="Asia/Kolkata">India Standard Time (IST)</option>
           <option value="UTC">UTC</option>
           <option value="Europe/London">London</option>
           <option value="America/New_York">New York</option>
@@ -367,11 +381,7 @@ function Settings() {
           </div>
         </div>
 
-        <button
-          className="secondary-button"
-          type="button"
-          disabled
-        >
+        <button className="secondary-button" type="button" disabled>
           Coming Soon
         </button>
       </div>
@@ -385,11 +395,7 @@ function Settings() {
           </div>
         </div>
 
-        <button
-          className="secondary-button"
-          type="button"
-          disabled
-        >
+        <button className="secondary-button" type="button" disabled>
           Coming Soon
         </button>
       </div>
@@ -450,17 +456,11 @@ function Settings() {
           })}
         </aside>
 
-        <form
-          className="settings-content"
-          onSubmit={saveSettings}
-        >
+        <form className="settings-content" onSubmit={saveSettings}>
           {renderActivePanel()}
 
           <div className="settings-footer">
-            <button
-              type="submit"
-              className="primary-button"
-            >
+            <button type="submit" className="primary-button">
               <Save size={17} />
               Save Changes
             </button>

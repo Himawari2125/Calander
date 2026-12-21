@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 // Components
 import Navbar from "./components/Navbar";
@@ -17,20 +17,80 @@ import Goals from "./pages/Goals";
 import Analytics from "./pages/Analytics";
 import Settings from "./pages/Settings";
 
+const SETTINGS_KEY = "calander_settings";
+
+function getSavedTheme() {
+  try {
+    const saved = localStorage.getItem(SETTINGS_KEY);
+
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      const theme = parsed?.preferences?.theme;
+
+      if (["light", "dark", "system"].includes(theme)) {
+        return theme;
+      }
+    }
+  } catch (error) {
+    console.error("Unable to load theme preference:", error);
+  }
+
+  return "light";
+}
+
 function App() {
   const [activePage, setActivePage] = useState("dashboard");
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [themePreference, setThemePreference] = useState(getSavedTheme);
 
-  // Close mobile sidebar
+  const [systemDark, setSystemDark] = useState(() =>
+    window.matchMedia("(prefers-color-scheme: dark)").matches
+  );
+
+  // Follow the operating system theme when System Default is selected.
+  useEffect(() => {
+    const mediaQuery = window.matchMedia(
+      "(prefers-color-scheme: dark)"
+    );
+
+    const handleSystemThemeChange = (event) => {
+      setSystemDark(event.matches);
+    };
+
+    setSystemDark(mediaQuery.matches);
+    mediaQuery.addEventListener("change", handleSystemThemeChange);
+
+    return () => {
+      mediaQuery.removeEventListener("change", handleSystemThemeChange);
+    };
+  }, []);
+
+  const activeTheme =
+    themePreference === "system"
+      ? systemDark
+        ? "dark"
+        : "light"
+      : themePreference;
+
+  // Apply the selected theme to the entire document.
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", activeTheme);
+    document.documentElement.style.colorScheme = activeTheme;
+  }, [activeTheme]);
+
+  // Receive theme changes from Settings.
+  const handleThemeChange = (newTheme) => {
+    setThemePreference(newTheme);
+  };
+
   const closeMobileSidebar = () => {
     setIsMobileOpen(false);
   };
 
-  // Navigate to selected page
   const renderPage = () => {
     switch (activePage) {
       case "dashboard":
-        return <Dashboard />;
+        return <Dashboard setActivePage={setActivePage} />;
 
       case "calendar":
         return <CalendarPage />;
@@ -54,17 +114,15 @@ function App() {
         return <Analytics />;
 
       case "settings":
-        return <Settings />;
+        return <Settings onThemeChange={handleThemeChange} />;
 
       default:
-        return <Dashboard />;
+        return <Dashboard setActivePage={setActivePage} />;
     }
   };
 
   return (
     <div className="app-layout">
-
-      {/* Sidebar */}
       <Sidebar
         activePage={activePage}
         setActivePage={setActivePage}
@@ -72,23 +130,17 @@ function App() {
         onClose={closeMobileSidebar}
       />
 
-      {/* Main Application */}
       <div className="app-main">
-
-        {/* Navbar */}
         <Navbar
           setActivePage={setActivePage}
           onMenuClick={() => setIsMobileOpen(true)}
         />
 
-        {/* Page Content */}
         <main className="main-content">
           {renderPage()}
         </main>
 
-        {/* Footer */}
         <Footer setActivePage={setActivePage} />
-
       </div>
     </div>
   );
