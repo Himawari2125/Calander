@@ -48,17 +48,36 @@ function loadSubjects() {
 
     if (!Array.isArray(parsed)) return [];
 
-    return parsed.map((subject) => ({
-      id: subject.id || crypto.randomUUID(),
-      name: subject.name || "",
-      code: subject.code || "",
-      assessments: Array.isArray(subject.assessments)
-        ? subject.assessments
-        : [],
-    }));
-  } catch {
+    return parsed
+      .filter((subject) => subject && typeof subject === "object")
+      .map((subject) => ({
+        id: subject.id || crypto.randomUUID(),
+        name: String(subject.name || ""),
+        code: String(subject.code || ""),
+        assessments: Array.isArray(subject.assessments)
+          ? subject.assessments
+          : [],
+      }));
+  } catch (error) {
+    console.error("Unable to load academic records:", error);
     return [];
   }
+}
+
+function formatDate(date) {
+  if (!date) return "Date not set";
+
+  const parsedDate = new Date(`${date}T00:00:00`);
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    return "Date not set";
+  }
+
+  return parsedDate.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
 }
 
 function Academic() {
@@ -78,6 +97,7 @@ function Academic() {
 
   const [expandedSubject, setExpandedSubject] = useState(null);
 
+  // Persist academic records.
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(subjects));
@@ -86,6 +106,39 @@ function Academic() {
     }
   }, [subjects]);
 
+  // Close the active popup with Escape.
+  useEffect(() => {
+    if (!showSubjectModal && !showAssessmentModal) return undefined;
+
+    const handleEscape = (event) => {
+      if (event.key === "Escape") {
+        setShowSubjectModal(false);
+        setShowAssessmentModal(false);
+        setEditingSubjectId(null);
+        setEditingAssessmentId(null);
+        setSelectedSubjectId(null);
+      }
+    };
+
+    window.addEventListener("keydown", handleEscape);
+
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [showSubjectModal, showAssessmentModal]);
+
+  // Prevent background scrolling while a popup is open.
+  useEffect(() => {
+    const isModalOpen = showSubjectModal || showAssessmentModal;
+
+    if (!isModalOpen) return undefined;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [showSubjectModal, showAssessmentModal]);
+
   const totalSubjects = subjects.length;
 
   const allAssessments = subjects.flatMap((subject) =>
@@ -93,6 +146,7 @@ function Academic() {
       ...assessment,
       subjectName: subject.name,
       subjectCode: subject.code,
+      subjectId: subject.id,
     }))
   );
 
@@ -121,9 +175,7 @@ function Academic() {
       .filter((assessment) => {
         if (!assessment.date) return false;
 
-        const assessmentDate = new Date(
-          `${assessment.date}T00:00:00`
-        );
+        const assessmentDate = new Date(`${assessment.date}T00:00:00`);
 
         return (
           !Number.isNaN(assessmentDate.getTime()) &&
@@ -133,9 +185,11 @@ function Academic() {
       .sort((a, b) => a.date.localeCompare(b.date));
   }, [allAssessments]);
 
+  // Subject popup functions.
   const openAddSubject = () => {
     setSubjectForm({ ...emptySubject });
     setEditingSubjectId(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
     setShowSubjectModal(true);
   };
 
@@ -152,6 +206,7 @@ function Academic() {
     });
 
     setEditingSubjectId(subject.id);
+    window.scrollTo({ top: 0, behavior: "smooth" });
     setShowSubjectModal(true);
   };
 
@@ -170,7 +225,7 @@ function Academic() {
     );
 
     if (duplicate) {
-      alert("A subject with this code already exists.");
+      window.alert("A subject with this code already exists.");
       return;
     }
 
@@ -213,10 +268,12 @@ function Academic() {
     }
   };
 
+  // Assessment popup functions.
   const openAddAssessment = (subjectId) => {
     setSelectedSubjectId(subjectId);
     setAssessmentForm({ ...emptyAssessment });
     setEditingAssessmentId(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
     setShowAssessmentModal(true);
   };
 
@@ -239,6 +296,7 @@ function Academic() {
       date: assessment.date || "",
     });
 
+    window.scrollTo({ top: 0, behavior: "smooth" });
     setShowAssessmentModal(true);
   };
 
@@ -257,7 +315,7 @@ function Academic() {
       marks < 0 ||
       marks > total
     ) {
-      alert(
+      window.alert(
         "Enter valid marks. Marks obtained cannot exceed maximum marks."
       );
       return;
@@ -295,9 +353,7 @@ function Academic() {
   };
 
   const deleteAssessment = (subjectId, assessmentId) => {
-    const confirmed = window.confirm(
-      "Delete this assessment record?"
-    );
+    const confirmed = window.confirm("Delete this assessment record?");
 
     if (!confirmed) return;
 
@@ -315,25 +371,8 @@ function Academic() {
     );
   };
 
-  const formatDate = (date) => {
-    if (!date) return "Date not set";
-
-    const parsedDate = new Date(`${date}T00:00:00`);
-
-    if (Number.isNaN(parsedDate.getTime())) {
-      return "Date not set";
-    }
-
-    return parsedDate.toLocaleDateString("en-IN", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    });
-  };
-
   return (
     <div className="academic-page">
-
       <div className="page-header">
         <div>
           <h1>Academic Management</h1>
@@ -353,7 +392,6 @@ function Academic() {
       </div>
 
       <div className="academic-stats">
-
         <div className="stat-card">
           <div className="stat-icon blue">
             <BookOpen size={22} />
@@ -393,7 +431,6 @@ function Academic() {
             <h2>{upcomingAssessments.length}</h2>
           </div>
         </div>
-
       </div>
 
       <section className="academic-section">
@@ -411,7 +448,6 @@ function Academic() {
             <p>
               Your academic space is empty. Add your first subject to get started.
             </p>
-
             <button
               type="button"
               className="primary-button"
@@ -447,7 +483,6 @@ function Academic() {
                     <div className="subject-icon blue">
                       <GraduationCap size={22} />
                     </div>
-
                     <span className="subject-code">{subject.code}</span>
                   </div>
 
@@ -470,9 +505,7 @@ function Academic() {
                   <p className="subject-performance">
                     {assessments.length} assessment
                     {assessments.length === 1 ? "" : "s"} recorded
-                    {maximum > 0
-                      ? ` · ${percentage.toFixed(1)}%`
-                      : ""}
+                    {maximum > 0 ? ` · ${percentage.toFixed(1)}%` : ""}
                   </p>
 
                   <div className="academic-card-actions">
@@ -519,7 +552,6 @@ function Academic() {
                     <div className="subject-assessments">
                       <div className="subject-assessments-header">
                         <h4>Assessment Records</h4>
-
                         <button
                           type="button"
                           className="text-button"
@@ -555,10 +587,7 @@ function Academic() {
                                 type="button"
                                 className="icon-button"
                                 onClick={() =>
-                                  openEditAssessment(
-                                    subject.id,
-                                    assessment
-                                  )
+                                  openEditAssessment(subject.id, assessment)
                                 }
                                 aria-label="Edit assessment"
                               >
@@ -569,10 +598,7 @@ function Academic() {
                                 type="button"
                                 className="icon-button danger"
                                 onClick={() =>
-                                  deleteAssessment(
-                                    subject.id,
-                                    assessment.id
-                                  )
+                                  deleteAssessment(subject.id, assessment.id)
                                 }
                                 aria-label="Delete assessment"
                               >
@@ -609,7 +635,10 @@ function Academic() {
         ) : (
           <div className="exam-list">
             {upcomingAssessments.map((assessment) => (
-              <div className="exam-item" key={assessment.id}>
+              <div
+                className="exam-item"
+                key={`${assessment.subjectId}-${assessment.id}`}
+              >
                 <div className="exam-icon">
                   <ClipboardList size={20} />
                 </div>
@@ -650,7 +679,6 @@ function Academic() {
               <h2 id="subject-modal-title">
                 {editingSubjectId ? "Edit Subject" : "Add Subject"}
               </h2>
-
               <button
                 type="button"
                 className="icon-button"
@@ -676,6 +704,7 @@ function Academic() {
                     }))
                   }
                   required
+                  autoFocus
                 />
               </div>
 
@@ -704,7 +733,6 @@ function Academic() {
                 >
                   Cancel
                 </button>
-
                 <button type="submit" className="primary-button">
                   {editingSubjectId ? "Save Changes" : "Add Subject"}
                 </button>
@@ -731,11 +759,8 @@ function Academic() {
           >
             <div className="modal-header">
               <h2 id="assessment-modal-title">
-                {editingAssessmentId
-                  ? "Edit Assessment"
-                  : "Add Assessment"}
+                {editingAssessmentId ? "Edit Assessment" : "Add Assessment"}
               </h2>
-
               <button
                 type="button"
                 className="icon-button"
@@ -761,6 +786,7 @@ function Academic() {
                     }))
                   }
                   required
+                  autoFocus
                 />
               </div>
 
@@ -786,9 +812,7 @@ function Academic() {
 
               <div className="form-row">
                 <div className="form-group">
-                  <label htmlFor="assessment-marks">
-                    Marks Obtained
-                  </label>
+                  <label htmlFor="assessment-marks">Marks Obtained</label>
                   <input
                     id="assessment-marks"
                     type="number"
@@ -807,9 +831,7 @@ function Academic() {
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="assessment-total">
-                    Maximum Marks
-                  </label>
+                  <label htmlFor="assessment-total">Maximum Marks</label>
                   <input
                     id="assessment-total"
                     type="number"
@@ -851,7 +873,6 @@ function Academic() {
                 >
                   Cancel
                 </button>
-
                 <button type="submit" className="primary-button">
                   {editingAssessmentId
                     ? "Save Changes"
@@ -862,7 +883,6 @@ function Academic() {
           </div>
         </div>
       )}
-
     </div>
   );
 }
