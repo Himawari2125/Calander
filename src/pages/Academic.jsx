@@ -38,15 +38,31 @@ const emptyAssessment = {
   date: "",
 };
 
+function loadSubjects() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+
+    if (!saved) return [];
+
+    const parsed = JSON.parse(saved);
+
+    if (!Array.isArray(parsed)) return [];
+
+    return parsed.map((subject) => ({
+      id: subject.id || crypto.randomUUID(),
+      name: subject.name || "",
+      code: subject.code || "",
+      assessments: Array.isArray(subject.assessments)
+        ? subject.assessments
+        : [],
+    }));
+  } catch {
+    return [];
+  }
+}
+
 function Academic() {
-  const [subjects, setSubjects] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [subjects, setSubjects] = useState(loadSubjects);
 
   const [showSubjectModal, setShowSubjectModal] = useState(false);
   const [showAssessmentModal, setShowAssessmentModal] = useState(false);
@@ -55,19 +71,25 @@ function Academic() {
   const [editingAssessmentId, setEditingAssessmentId] = useState(null);
   const [selectedSubjectId, setSelectedSubjectId] = useState(null);
 
-  const [subjectForm, setSubjectForm] = useState(emptySubject);
-  const [assessmentForm, setAssessmentForm] = useState(emptyAssessment);
+  const [subjectForm, setSubjectForm] = useState({ ...emptySubject });
+  const [assessmentForm, setAssessmentForm] = useState({
+    ...emptyAssessment,
+  });
 
   const [expandedSubject, setExpandedSubject] = useState(null);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(subjects));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(subjects));
+    } catch (error) {
+      console.error("Unable to save academic records:", error);
+    }
   }, [subjects]);
 
   const totalSubjects = subjects.length;
 
   const allAssessments = subjects.flatMap((subject) =>
-    (subject.assessments || []).map((assessment) => ({
+    subject.assessments.map((assessment) => ({
       ...assessment,
       subjectName: subject.name,
       subjectCode: subject.code,
@@ -112,9 +134,15 @@ function Academic() {
   }, [allAssessments]);
 
   const openAddSubject = () => {
-    setSubjectForm(emptySubject);
+    setSubjectForm({ ...emptySubject });
     setEditingSubjectId(null);
     setShowSubjectModal(true);
+  };
+
+  const closeSubjectModal = () => {
+    setShowSubjectModal(false);
+    setEditingSubjectId(null);
+    setSubjectForm({ ...emptySubject });
   };
 
   const openEditSubject = (subject) => {
@@ -122,6 +150,7 @@ function Academic() {
       name: subject.name,
       code: subject.code,
     });
+
     setEditingSubjectId(subject.id);
     setShowSubjectModal(true);
   };
@@ -134,13 +163,13 @@ function Academic() {
 
     if (!name || !code) return;
 
-    if (
-      subjects.some(
-        (subject) =>
-          subject.code.toLowerCase() === code.toLowerCase() &&
-          subject.id !== editingSubjectId
-      )
-    ) {
+    const duplicate = subjects.some(
+      (subject) =>
+        subject.code.toLowerCase() === code.toLowerCase() &&
+        subject.id !== editingSubjectId
+    );
+
+    if (duplicate) {
       alert("A subject with this code already exists.");
       return;
     }
@@ -165,9 +194,7 @@ function Academic() {
       ]);
     }
 
-    setShowSubjectModal(false);
-    setSubjectForm(emptySubject);
-    setEditingSubjectId(null);
+    closeSubjectModal();
   };
 
   const deleteSubject = (subjectId) => {
@@ -180,18 +207,30 @@ function Academic() {
     setSubjects((previous) =>
       previous.filter((subject) => subject.id !== subjectId)
     );
+
+    if (expandedSubject === subjectId) {
+      setExpandedSubject(null);
+    }
   };
 
   const openAddAssessment = (subjectId) => {
     setSelectedSubjectId(subjectId);
-    setAssessmentForm(emptyAssessment);
+    setAssessmentForm({ ...emptyAssessment });
     setEditingAssessmentId(null);
     setShowAssessmentModal(true);
+  };
+
+  const closeAssessmentModal = () => {
+    setShowAssessmentModal(false);
+    setSelectedSubjectId(null);
+    setEditingAssessmentId(null);
+    setAssessmentForm({ ...emptyAssessment });
   };
 
   const openEditAssessment = (subjectId, assessment) => {
     setSelectedSubjectId(subjectId);
     setEditingAssessmentId(assessment.id);
+
     setAssessmentForm({
       title: assessment.title,
       type: assessment.type,
@@ -199,6 +238,7 @@ function Academic() {
       total: String(assessment.total),
       date: assessment.date || "",
     });
+
     setShowAssessmentModal(true);
   };
 
@@ -217,7 +257,9 @@ function Academic() {
       marks < 0 ||
       marks > total
     ) {
-      alert("Enter valid marks. Marks obtained cannot exceed maximum marks.");
+      alert(
+        "Enter valid marks. Marks obtained cannot exceed maximum marks."
+      );
       return;
     }
 
@@ -234,15 +276,13 @@ function Academic() {
       previous.map((subject) => {
         if (subject.id !== selectedSubjectId) return subject;
 
-        const currentAssessments = subject.assessments || [];
-
         const updatedAssessments = editingAssessmentId
-          ? currentAssessments.map((assessment) =>
+          ? subject.assessments.map((assessment) =>
               assessment.id === editingAssessmentId
                 ? newAssessment
                 : assessment
             )
-          : [...currentAssessments, newAssessment];
+          : [...subject.assessments, newAssessment];
 
         return {
           ...subject,
@@ -251,13 +291,13 @@ function Academic() {
       })
     );
 
-    setShowAssessmentModal(false);
-    setAssessmentForm(emptyAssessment);
-    setEditingAssessmentId(null);
+    closeAssessmentModal();
   };
 
   const deleteAssessment = (subjectId, assessmentId) => {
-    const confirmed = window.confirm("Delete this assessment record?");
+    const confirmed = window.confirm(
+      "Delete this assessment record?"
+    );
 
     if (!confirmed) return;
 
@@ -266,7 +306,7 @@ function Academic() {
         subject.id === subjectId
           ? {
               ...subject,
-              assessments: (subject.assessments || []).filter(
+              assessments: subject.assessments.filter(
                 (assessment) => assessment.id !== assessmentId
               ),
             }
@@ -278,7 +318,13 @@ function Academic() {
   const formatDate = (date) => {
     if (!date) return "Date not set";
 
-    return new Date(`${date}T00:00:00`).toLocaleDateString("en-IN", {
+    const parsedDate = new Date(`${date}T00:00:00`);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+      return "Date not set";
+    }
+
+    return parsedDate.toLocaleDateString("en-IN", {
       day: "numeric",
       month: "long",
       year: "numeric",
@@ -287,7 +333,7 @@ function Academic() {
 
   return (
     <div className="academic-page">
-      {/* Page Header */}
+
       <div className="page-header">
         <div>
           <h1>Academic Management</h1>
@@ -306,8 +352,8 @@ function Academic() {
         </button>
       </div>
 
-      {/* Academic Statistics */}
       <div className="academic-stats">
+
         <div className="stat-card">
           <div className="stat-icon blue">
             <BookOpen size={22} />
@@ -347,9 +393,9 @@ function Academic() {
             <h2>{upcomingAssessments.length}</h2>
           </div>
         </div>
+
       </div>
 
-      {/* Subjects */}
       <section className="academic-section">
         <div className="section-header">
           <div>
@@ -362,7 +408,10 @@ function Academic() {
           <div className="academic-empty-state">
             <BookOpen size={40} />
             <h3>No subjects added yet</h3>
-            <p>Add your first subject to start tracking academic performance.</p>
+            <p>
+              Your academic space is empty. Add your first subject to get started.
+            </p>
+
             <button
               type="button"
               className="primary-button"
@@ -375,15 +424,15 @@ function Academic() {
         ) : (
           <div className="subjects-grid">
             {subjects.map((subject) => {
-              const assessments = subject.assessments || [];
+              const assessments = subject.assessments;
 
               const obtained = assessments.reduce(
-                (sum, item) => sum + Number(item.marks),
+                (sum, item) => sum + Number(item.marks || 0),
                 0
               );
 
               const maximum = assessments.reduce(
-                (sum, item) => sum + Number(item.total),
+                (sum, item) => sum + Number(item.total || 0),
                 0
               );
 
@@ -406,22 +455,24 @@ function Academic() {
 
                   <div className="subject-marks">
                     <span>Marks obtained</span>
-                    <strong>
-                      {obtained}/{maximum}
-                    </strong>
+                    <strong>{obtained}/{maximum}</strong>
                   </div>
 
                   <div className="progress-bar">
                     <div
                       className="progress-fill blue"
-                      style={{ width: `${percentage}%` }}
+                      style={{
+                        width: `${Math.min(100, percentage)}%`,
+                      }}
                     />
                   </div>
 
                   <p className="subject-performance">
                     {assessments.length} assessment
                     {assessments.length === 1 ? "" : "s"} recorded
-                    {maximum > 0 ? ` · ${percentage.toFixed(1)}%` : ""}
+                    {maximum > 0
+                      ? ` · ${percentage.toFixed(1)}%`
+                      : ""}
                   </p>
 
                   <div className="academic-card-actions">
@@ -429,14 +480,18 @@ function Academic() {
                       type="button"
                       className="secondary-button"
                       onClick={() =>
-                        setExpandedSubject(isExpanded ? null : subject.id)
+                        setExpandedSubject(
+                          isExpanded ? null : subject.id
+                        )
                       }
                     >
                       {isExpanded ? "Hide Details" : "View Details"}
                       <ChevronDown
                         size={16}
                         style={{
-                          transform: isExpanded ? "rotate(180deg)" : "none",
+                          transform: isExpanded
+                            ? "rotate(180deg)"
+                            : "none",
                         }}
                       />
                     </button>
@@ -464,6 +519,7 @@ function Academic() {
                     <div className="subject-assessments">
                       <div className="subject-assessments-header">
                         <h4>Assessment Records</h4>
+
                         <button
                           type="button"
                           className="text-button"
@@ -499,7 +555,10 @@ function Academic() {
                                 type="button"
                                 className="icon-button"
                                 onClick={() =>
-                                  openEditAssessment(subject.id, assessment)
+                                  openEditAssessment(
+                                    subject.id,
+                                    assessment
+                                  )
                                 }
                                 aria-label="Edit assessment"
                               >
@@ -510,7 +569,10 @@ function Academic() {
                                 type="button"
                                 className="icon-button danger"
                                 onClick={() =>
-                                  deleteAssessment(subject.id, assessment.id)
+                                  deleteAssessment(
+                                    subject.id,
+                                    assessment.id
+                                  )
                                 }
                                 aria-label="Delete assessment"
                               >
@@ -529,7 +591,6 @@ function Academic() {
         )}
       </section>
 
-      {/* Upcoming Assessments */}
       <section className="academic-section">
         <div className="section-header">
           <div>
@@ -541,7 +602,9 @@ function Academic() {
         {upcomingAssessments.length === 0 ? (
           <div className="academic-empty-state compact">
             <CalendarDays size={32} />
-            <p>No upcoming assessments. Add a future date to an assessment record.</p>
+            <p>
+              No upcoming assessments. Add a future date to an assessment record.
+            </p>
           </div>
         ) : (
           <div className="exam-list">
@@ -568,27 +631,30 @@ function Academic() {
         )}
       </section>
 
-      {/* Add/Edit Subject Modal */}
       {showSubjectModal && (
         <div
           className="modal-overlay"
-          onClick={() => setShowSubjectModal(false)}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              closeSubjectModal();
+            }
+          }}
         >
           <div
             className="task-modal academic-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="subject-modal-title"
-            onClick={(event) => event.stopPropagation()}
           >
             <div className="modal-header">
               <h2 id="subject-modal-title">
                 {editingSubjectId ? "Edit Subject" : "Add Subject"}
               </h2>
+
               <button
                 type="button"
                 className="icon-button"
-                onClick={() => setShowSubjectModal(false)}
+                onClick={closeSubjectModal}
                 aria-label="Close dialog"
               >
                 <X size={20} />
@@ -604,10 +670,10 @@ function Academic() {
                   placeholder="e.g. Data Structures"
                   value={subjectForm.name}
                   onChange={(event) =>
-                    setSubjectForm({
-                      ...subjectForm,
+                    setSubjectForm((previous) => ({
+                      ...previous,
                       name: event.target.value,
-                    })
+                    }))
                   }
                   required
                 />
@@ -621,10 +687,10 @@ function Academic() {
                   placeholder="e.g. PCS114"
                   value={subjectForm.code}
                   onChange={(event) =>
-                    setSubjectForm({
-                      ...subjectForm,
+                    setSubjectForm((previous) => ({
+                      ...previous,
                       code: event.target.value,
-                    })
+                    }))
                   }
                   required
                 />
@@ -634,10 +700,11 @@ function Academic() {
                 <button
                   type="button"
                   className="secondary-button"
-                  onClick={() => setShowSubjectModal(false)}
+                  onClick={closeSubjectModal}
                 >
                   Cancel
                 </button>
+
                 <button type="submit" className="primary-button">
                   {editingSubjectId ? "Save Changes" : "Add Subject"}
                 </button>
@@ -647,27 +714,32 @@ function Academic() {
         </div>
       )}
 
-      {/* Add/Edit Assessment Modal */}
       {showAssessmentModal && (
         <div
           className="modal-overlay"
-          onClick={() => setShowAssessmentModal(false)}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              closeAssessmentModal();
+            }
+          }}
         >
           <div
             className="task-modal academic-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="assessment-modal-title"
-            onClick={(event) => event.stopPropagation()}
           >
             <div className="modal-header">
               <h2 id="assessment-modal-title">
-                {editingAssessmentId ? "Edit Assessment" : "Add Assessment"}
+                {editingAssessmentId
+                  ? "Edit Assessment"
+                  : "Add Assessment"}
               </h2>
+
               <button
                 type="button"
                 className="icon-button"
-                onClick={() => setShowAssessmentModal(false)}
+                onClick={closeAssessmentModal}
                 aria-label="Close dialog"
               >
                 <X size={20} />
@@ -683,10 +755,10 @@ function Academic() {
                   placeholder="e.g. MST 1"
                   value={assessmentForm.title}
                   onChange={(event) =>
-                    setAssessmentForm({
-                      ...assessmentForm,
+                    setAssessmentForm((previous) => ({
+                      ...previous,
                       title: event.target.value,
-                    })
+                    }))
                   }
                   required
                 />
@@ -698,10 +770,10 @@ function Academic() {
                   id="assessment-type"
                   value={assessmentForm.type}
                   onChange={(event) =>
-                    setAssessmentForm({
-                      ...assessmentForm,
+                    setAssessmentForm((previous) => ({
+                      ...previous,
                       type: event.target.value,
-                    })
+                    }))
                   }
                 >
                   {assessmentTypes.map((type) => (
@@ -714,7 +786,9 @@ function Academic() {
 
               <div className="form-row">
                 <div className="form-group">
-                  <label htmlFor="assessment-marks">Marks Obtained</label>
+                  <label htmlFor="assessment-marks">
+                    Marks Obtained
+                  </label>
                   <input
                     id="assessment-marks"
                     type="number"
@@ -723,17 +797,19 @@ function Academic() {
                     placeholder="e.g. 15"
                     value={assessmentForm.marks}
                     onChange={(event) =>
-                      setAssessmentForm({
-                        ...assessmentForm,
+                      setAssessmentForm((previous) => ({
+                        ...previous,
                         marks: event.target.value,
-                      })
+                      }))
                     }
                     required
                   />
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="assessment-total">Maximum Marks</label>
+                  <label htmlFor="assessment-total">
+                    Maximum Marks
+                  </label>
                   <input
                     id="assessment-total"
                     type="number"
@@ -742,10 +818,10 @@ function Academic() {
                     placeholder="e.g. 30"
                     value={assessmentForm.total}
                     onChange={(event) =>
-                      setAssessmentForm({
-                        ...assessmentForm,
+                      setAssessmentForm((previous) => ({
+                        ...previous,
                         total: event.target.value,
-                      })
+                      }))
                     }
                     required
                   />
@@ -759,10 +835,10 @@ function Academic() {
                   type="date"
                   value={assessmentForm.date}
                   onChange={(event) =>
-                    setAssessmentForm({
-                      ...assessmentForm,
+                    setAssessmentForm((previous) => ({
+                      ...previous,
                       date: event.target.value,
-                    })
+                    }))
                   }
                 />
               </div>
@@ -771,18 +847,22 @@ function Academic() {
                 <button
                   type="button"
                   className="secondary-button"
-                  onClick={() => setShowAssessmentModal(false)}
+                  onClick={closeAssessmentModal}
                 >
                   Cancel
                 </button>
+
                 <button type="submit" className="primary-button">
-                  {editingAssessmentId ? "Save Changes" : "Add Assessment"}
+                  {editingAssessmentId
+                    ? "Save Changes"
+                    : "Add Assessment"}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
+
     </div>
   );
 }

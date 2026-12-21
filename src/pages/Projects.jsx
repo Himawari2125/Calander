@@ -19,45 +19,6 @@ import {
 
 const STORAGE_KEY = "calander_projects";
 
-const initialProjects = [
-  {
-    id: "sample-1",
-    name: "CALANDER Productivity Platform",
-    description:
-      "Build an all-in-one calendar and productivity management platform.",
-    category: "Personal",
-    priority: "High",
-    status: "In Progress",
-    progress: 35,
-    startDate: "2026-12-01",
-    deadline: "2027-02-28",
-  },
-  {
-    id: "sample-2",
-    name: "AI Fitness System",
-    description:
-      "Develop an AI-powered fitness application using exercise animation data.",
-    category: "Development",
-    priority: "High",
-    status: "Planning",
-    progress: 10,
-    startDate: "2026-12-15",
-    deadline: "2027-04-30",
-  },
-  {
-    id: "sample-3",
-    name: "Learning Roadmap",
-    description:
-      "Improve programming, React and machine learning skills.",
-    category: "Learning",
-    priority: "Medium",
-    status: "In Progress",
-    progress: 55,
-    startDate: "2026-11-01",
-    deadline: "2027-03-31",
-  },
-];
-
 const emptyForm = {
   name: "",
   description: "",
@@ -76,25 +37,34 @@ function loadProjects() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
 
-    if (!saved) return initialProjects;
+    if (!saved) return [];
 
     const parsed = JSON.parse(saved);
 
-    if (!Array.isArray(parsed)) return initialProjects;
+    if (!Array.isArray(parsed)) return [];
 
     return parsed.map((project) => {
       const progress = clampProgress(project.progress);
 
       return {
         ...project,
+        name: project.name || "",
+        description: project.description || "",
+        category: project.category || "Personal",
+        priority: project.priority || "Medium",
         progress,
-        status: progress === 100 ? "Completed" : (
-          project.status === "Completed" ? "In Progress" : project.status
-        ),
+        status:
+          progress === 100
+            ? "Completed"
+            : project.status === "Completed"
+              ? "In Progress"
+              : project.status || "Planning",
+        startDate: project.startDate || "",
+        deadline: project.deadline || "",
       };
     });
   } catch {
-    return initialProjects;
+    return [];
   }
 }
 
@@ -123,7 +93,6 @@ function Projects() {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState({ ...emptyForm });
 
-  // Save projects whenever they change.
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
@@ -132,7 +101,6 @@ function Projects() {
     }
   }, [projects]);
 
-  // Calculate project statistics.
   const stats = useMemo(() => {
     const completed = projects.filter(
       (project) => project.status === "Completed"
@@ -159,14 +127,13 @@ function Projects() {
     };
   }, [projects]);
 
-  // Search and filter projects.
   const filteredProjects = useMemo(() => {
     return projects.filter((project) => {
       const searchText = search.toLowerCase();
 
       const matchesSearch =
-        (project.name || "").toLowerCase().includes(searchText) ||
-        (project.description || "").toLowerCase().includes(searchText);
+        project.name.toLowerCase().includes(searchText) ||
+        project.description.toLowerCase().includes(searchText);
 
       const matchesFilter =
         filter === "All" || project.status === filter;
@@ -175,21 +142,18 @@ function Projects() {
     });
   }, [projects, search, filter]);
 
-  // Reset and close modal.
   const closeModal = () => {
     setShowModal(false);
     setEditingId(null);
     setForm({ ...emptyForm });
   };
 
-  // Open create modal.
   const openCreateModal = () => {
     setEditingId(null);
     setForm({ ...emptyForm });
     setShowModal(true);
   };
 
-  // Open edit modal.
   const openEditModal = (project) => {
     setEditingId(project.id);
 
@@ -207,7 +171,6 @@ function Projects() {
     setShowModal(true);
   };
 
-  // Create or update project.
   const handleSubmit = (event) => {
     event.preventDefault();
 
@@ -231,9 +194,12 @@ function Projects() {
       name,
       description: form.description.trim(),
       progress,
-      status: progress === 100 ? "Completed" : (
-        form.status === "Completed" ? "In Progress" : form.status
-      ),
+      status:
+        progress === 100
+          ? "Completed"
+          : form.status === "Completed"
+            ? "In Progress"
+            : form.status,
     };
 
     if (editingId !== null) {
@@ -257,7 +223,6 @@ function Projects() {
     closeModal();
   };
 
-  // Delete project.
   const deleteProject = (id) => {
     const confirmed = window.confirm(
       "Are you sure you want to delete this project?"
@@ -270,7 +235,6 @@ function Projects() {
     );
   };
 
-  // Update project progress.
   const updateProgress = (id, value) => {
     const progress = clampProgress(value);
 
@@ -300,7 +264,7 @@ function Projects() {
 
   return (
     <div className="projects-page">
-      {/* Header */}
+
       <div className="projects-header">
         <div>
           <span className="projects-eyebrow">
@@ -322,7 +286,6 @@ function Projects() {
         </button>
       </div>
 
-      {/* Statistics */}
       <div className="projects-stats">
         <div className="project-stat-card">
           <div className="project-stat-icon purple">
@@ -365,7 +328,6 @@ function Projects() {
         </div>
       </div>
 
-      {/* Search and Filters */}
       <div className="projects-toolbar">
         <div className="projects-search">
           <Search size={18} />
@@ -415,25 +377,37 @@ function Projects() {
         </div>
       </div>
 
-      {/* Projects */}
       {filteredProjects.length === 0 ? (
         <div className="projects-empty">
           <FolderKanban size={42} />
-          <h3>No projects found</h3>
-          <p>Try changing your search or create a new project.</p>
 
-          <button
-            type="button"
-            onClick={openCreateModal}
-          >
-            <Plus size={17} />
-            Create Project
-          </button>
+          <h3>
+            {projects.length === 0
+              ? "Your workspace is empty"
+              : "No projects found"}
+          </h3>
+
+          <p>
+            {projects.length === 0
+              ? "Create your first project to start tracking your work."
+              : "Try changing your search or project filter."}
+          </p>
+
+          {projects.length === 0 && (
+            <button
+              type="button"
+              onClick={openCreateModal}
+            >
+              <Plus size={17} />
+              Create Your First Project
+            </button>
+          )}
         </div>
       ) : (
         <div className={`projects-list ${view}`}>
           {filteredProjects.map((project) => (
             <article className="project-card" key={project.id}>
+
               <div className="project-card-top">
                 <div className="project-category-icon">
                   <FolderKanban size={21} />
@@ -537,12 +511,12 @@ function Projects() {
                     : "Deadline"}
                 </span>
               </div>
+
             </article>
           ))}
         </div>
       )}
 
-      {/* Create / Edit Modal */}
       {showModal && (
         <div
           className="project-modal-overlay"
@@ -553,6 +527,7 @@ function Projects() {
           }}
         >
           <form className="project-modal" onSubmit={handleSubmit}>
+
             <div className="project-modal-header">
               <div>
                 <span className="projects-eyebrow">
@@ -717,9 +692,11 @@ function Projects() {
                   : "Create Project"}
               </button>
             </div>
+
           </form>
         </div>
       )}
+
     </div>
   );
 }

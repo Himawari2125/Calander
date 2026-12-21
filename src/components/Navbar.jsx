@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CalendarDays,
   Search,
@@ -15,7 +15,15 @@ import {
   FolderKanban,
 } from "lucide-react";
 
-function Navbar({ setActivePage, onMenuClick }) {
+function Navbar({
+  setActivePage,
+  onMenuClick,
+  onCreateTask,
+  onCreateNote,
+  onCreateEvent,
+  onCreateGoal,
+  onCreateProject,
+}) {
   const [showNewMenu, setShowNewMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
@@ -24,7 +32,11 @@ function Navbar({ setActivePage, onMenuClick }) {
   const [showResults, setShowResults] = useState(false);
   const [results, setResults] = useState([]);
 
-  // Search saved application data
+  const searchWrapperRef = useRef(null);
+  const newMenuRef = useRef(null);
+  const notificationRef = useRef(null);
+  const profileRef = useRef(null);
+
   const searchModules = useCallback((queryText) => {
     const modules = [
       {
@@ -92,19 +104,20 @@ function Navbar({ setActivePage, onMenuClick }) {
           }
         });
       } catch (error) {
-        console.error(`Could not search ${module.type} data:`, error);
+        console.error(
+          `Could not search ${module.type} data:`,
+          error
+        );
       }
     });
 
     setResults(found.slice(0, 10));
   }, []);
 
-  // Search whenever the search text changes
   useEffect(() => {
     searchModules(search);
   }, [search, searchModules]);
 
-  // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (event) => {
       if (
@@ -128,47 +141,136 @@ function Navbar({ setActivePage, onMenuClick }) {
       }
     };
 
+    const handleOutsideClick = (event) => {
+      if (
+        searchWrapperRef.current &&
+        !searchWrapperRef.current.contains(event.target)
+      ) {
+        setShowResults(false);
+      }
+
+      if (
+        newMenuRef.current &&
+        !newMenuRef.current.contains(event.target)
+      ) {
+        setShowNewMenu(false);
+      }
+
+      if (
+        notificationRef.current &&
+        !notificationRef.current.contains(event.target)
+      ) {
+        setShowNotifications(false);
+      }
+
+      if (
+        profileRef.current &&
+        !profileRef.current.contains(event.target)
+      ) {
+        setShowProfile(false);
+      }
+    };
+
     window.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("touchstart", handleOutsideClick);
 
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("touchstart", handleOutsideClick);
     };
   }, []);
 
-  // Navigate between pages
-  const openPage = (page) => {
-    setActivePage(page);
-
+  const closeMenus = () => {
     setShowNewMenu(false);
     setShowNotifications(false);
     setShowProfile(false);
     setShowResults(false);
   };
 
-  // Select a search result
+  const openPage = (page) => {
+    if (typeof setActivePage === "function") {
+      setActivePage(page);
+    }
+
+    closeMenus();
+  };
+
   const selectResult = (result) => {
     openPage(result.page);
     setSearch("");
     setResults([]);
   };
 
-  // Refresh search when input receives focus
-  const handleSearchFocus = () => {
-    searchModules(search);
-    setShowResults(true);
+  const toggleMenu = (menu) => {
+    setShowNewMenu(menu === "new" ? !showNewMenu : false);
+    setShowNotifications(
+      menu === "notifications" ? !showNotifications : false
+    );
+    setShowProfile(menu === "profile" ? !showProfile : false);
+    setShowResults(false);
+  };
+
+  const newItems = [
+    {
+      label: "New Task",
+      icon: CheckSquare,
+      page: "tasks",
+      callback: onCreateTask,
+    },
+    {
+      label: "New Note",
+      icon: StickyNote,
+      page: "notes",
+      callback: onCreateNote,
+    },
+    {
+      label: "New Event",
+      icon: Clock,
+      page: "calendar",
+      callback: onCreateEvent,
+    },
+    {
+      label: "New Goal",
+      icon: Target,
+      page: "goals",
+      callback: onCreateGoal,
+    },
+    {
+      label: "New Project",
+      icon: FolderKanban,
+      page: "projects",
+      callback: onCreateProject,
+    },
+  ];
+
+  const handleCreate = (item) => {
+    closeMenus();
+
+    if (typeof item.callback === "function") {
+      item.callback();
+    } else {
+      openPage(item.page);
+    }
   };
 
   return (
     <nav className="navbar">
-
-      {/* Brand */}
-      <div className="navbar-brand">
+      <button
+        type="button"
+        className="navbar-brand"
+        onClick={() => openPage("dashboard")}
+        aria-label="Go to Dashboard"
+      >
         <CalendarDays size={28} />
         <span>CALANDER</span>
-      </div>
+      </button>
 
-      {/* Global Search */}
-      <div className="navbar-search-wrapper">
+      <div
+        className="navbar-search-wrapper"
+        ref={searchWrapperRef}
+      >
         <div className="navbar-search">
           <Search size={18} />
 
@@ -181,8 +283,13 @@ function Navbar({ setActivePage, onMenuClick }) {
               setSearch(event.target.value);
               setShowResults(true);
             }}
-            onFocus={handleSearchFocus}
+            onFocus={() => {
+              searchModules(search);
+              setShowResults(true);
+            }}
             aria-label="Search CALANDER"
+            aria-expanded={showResults}
+            aria-controls="calander-search-results"
           />
 
           <span className="search-shortcut">Ctrl K</span>
@@ -203,10 +310,11 @@ function Navbar({ setActivePage, onMenuClick }) {
           )}
         </div>
 
-        {/* Search Results */}
         {showResults && search.trim() && (
-          <div className="global-search-results">
-
+          <div
+            className="global-search-results"
+            id="calander-search-results"
+          >
             {results.length > 0 ? (
               <>
                 <div className="search-results-heading">
@@ -221,26 +329,14 @@ function Navbar({ setActivePage, onMenuClick }) {
                     onClick={() => selectResult(result)}
                   >
                     <div className="search-result-icon">
-                      {result.type === "Task" && (
-                        <CheckSquare size={18} />
-                      )}
-
-                      {result.type === "Project" && (
-                        <FolderKanban size={18} />
-                      )}
-
-                      {result.type === "Goal" && (
-                        <Target size={18} />
-                      )}
-
-                      {result.type === "Note" && (
-                        <StickyNote size={18} />
-                      )}
+                      {result.type === "Task" && <CheckSquare size={18} />}
+                      {result.type === "Project" && <FolderKanban size={18} />}
+                      {result.type === "Goal" && <Target size={18} />}
+                      {result.type === "Note" && <StickyNote size={18} />}
                     </div>
 
                     <div className="search-result-text">
                       <strong>{result.title}</strong>
-
                       <span>
                         {result.type}
                         {result.description
@@ -258,25 +354,20 @@ function Navbar({ setActivePage, onMenuClick }) {
                 <span>Try another keyword.</span>
               </div>
             )}
-
           </div>
         )}
       </div>
 
-      {/* Navbar Actions */}
       <div className="navbar-actions">
-
-        {/* New Menu */}
-        <div className="navbar-dropdown-wrapper">
+        <div
+          className="navbar-dropdown-wrapper"
+          ref={newMenuRef}
+        >
           <button
             className="add-button"
             type="button"
-            onClick={() => {
-              setShowNewMenu((previous) => !previous);
-              setShowNotifications(false);
-              setShowProfile(false);
-              setShowResults(false);
-            }}
+            aria-expanded={showNewMenu}
+            onClick={() => toggleMenu("new")}
           >
             {showNewMenu ? <X size={18} /> : <Plus size={18} />}
             <span>New</span>
@@ -286,41 +377,34 @@ function Navbar({ setActivePage, onMenuClick }) {
             <div className="navbar-dropdown">
               <h3>Create new</h3>
 
-              <button type="button" onClick={() => openPage("tasks")}>
-                <CheckSquare size={17} />
-                New Task
-              </button>
+              {newItems.map((item) => {
+                const Icon = item.icon;
 
-              <button type="button" onClick={() => openPage("notes")}>
-                <StickyNote size={17} />
-                New Note
-              </button>
-
-              <button type="button" onClick={() => openPage("calendar")}>
-                <Clock size={17} />
-                New Event
-              </button>
-
-              <button type="button" onClick={() => openPage("goals")}>
-                <Target size={17} />
-                New Goal
-              </button>
+                return (
+                  <button
+                    type="button"
+                    key={item.page}
+                    onClick={() => handleCreate(item)}
+                  >
+                    <Icon size={17} />
+                    {item.label}
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
 
-        {/* Notifications */}
-        <div className="navbar-dropdown-wrapper">
+        <div
+          className="navbar-dropdown-wrapper"
+          ref={notificationRef}
+        >
           <button
             className="navbar-icon"
             type="button"
             aria-label="Notifications"
-            onClick={() => {
-              setShowNotifications((previous) => !previous);
-              setShowNewMenu(false);
-              setShowProfile(false);
-              setShowResults(false);
-            }}
+            aria-expanded={showNotifications}
+            onClick={() => toggleMenu("notifications")}
           >
             <Bell size={20} />
             <span className="notification-dot"></span>
@@ -334,18 +418,16 @@ function Navbar({ setActivePage, onMenuClick }) {
           )}
         </div>
 
-        {/* Profile */}
-        <div className="navbar-dropdown-wrapper">
+        <div
+          className="navbar-dropdown-wrapper"
+          ref={profileRef}
+        >
           <button
             className="navbar-icon"
             type="button"
             aria-label="User profile"
-            onClick={() => {
-              setShowProfile((previous) => !previous);
-              setShowNewMenu(false);
-              setShowNotifications(false);
-              setShowResults(false);
-            }}
+            aria-expanded={showProfile}
+            onClick={() => toggleMenu("profile")}
           >
             <UserCircle size={23} />
           </button>
@@ -366,22 +448,21 @@ function Navbar({ setActivePage, onMenuClick }) {
                 type="button"
                 onClick={() => setShowProfile(false)}
               >
+                <X size={17} />
                 Close menu
               </button>
             </div>
           )}
         </div>
 
-        {/* Mobile Menu */}
         <button
           className="mobile-menu"
           type="button"
-          aria-label="Toggle sidebar"
+          aria-label="Open sidebar"
           onClick={onMenuClick}
         >
           <Menu size={23} />
         </button>
-
       </div>
     </nav>
   );

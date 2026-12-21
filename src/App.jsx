@@ -19,35 +19,42 @@ import Settings from "./pages/Settings";
 
 const SETTINGS_KEY = "calander_settings";
 
+const VALID_THEMES = ["light", "dark", "system"];
+
 function getSavedTheme() {
   try {
     const saved = localStorage.getItem(SETTINGS_KEY);
 
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      const theme = parsed?.preferences?.theme;
+    if (!saved) return "light";
 
-      if (["light", "dark", "system"].includes(theme)) {
-        return theme;
-      }
-    }
+    const parsed = JSON.parse(saved);
+    const theme = parsed?.preferences?.theme;
+
+    return VALID_THEMES.includes(theme) ? theme : "light";
   } catch (error) {
     console.error("Unable to load theme preference:", error);
+    return "light";
   }
+}
 
-  return "light";
+function getSystemTheme() {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-color-scheme: dark)").matches
+  );
 }
 
 function App() {
   const [activePage, setActivePage] = useState("dashboard");
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+
   const [themePreference, setThemePreference] = useState(getSavedTheme);
+  const [systemDark, setSystemDark] = useState(getSystemTheme);
 
-  const [systemDark, setSystemDark] = useState(() =>
-    window.matchMedia("(prefers-color-scheme: dark)").matches
-  );
+  // Tracks requests to open the New Task form.
+  const [taskCreateRequest, setTaskCreateRequest] = useState(0);
 
-  // Follow the operating system theme when System Default is selected.
+  // Detect operating system theme changes.
   useEffect(() => {
     const mediaQuery = window.matchMedia(
       "(prefers-color-scheme: dark)"
@@ -58,13 +65,18 @@ function App() {
     };
 
     setSystemDark(mediaQuery.matches);
+
     mediaQuery.addEventListener("change", handleSystemThemeChange);
 
     return () => {
-      mediaQuery.removeEventListener("change", handleSystemThemeChange);
+      mediaQuery.removeEventListener(
+        "change",
+        handleSystemThemeChange
+      );
     };
   }, []);
 
+  // Calculate the actual theme.
   const activeTheme =
     themePreference === "system"
       ? systemDark
@@ -72,31 +84,71 @@ function App() {
         : "light"
       : themePreference;
 
-  // Apply the selected theme to the entire document.
+  // Apply theme throughout the application.
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", activeTheme);
+    document.documentElement.setAttribute(
+      "data-theme",
+      activeTheme
+    );
+
     document.documentElement.style.colorScheme = activeTheme;
   }, [activeTheme]);
 
-  // Receive theme changes from Settings.
+  // Receive theme updates from Settings.
   const handleThemeChange = (newTheme) => {
+    if (!VALID_THEMES.includes(newTheme)) {
+      return;
+    }
+
     setThemePreference(newTheme);
   };
 
-  const closeMobileSidebar = () => {
+  // Navigate between pages and close the mobile sidebar.
+  const handlePageChange = (page) => {
+    setActivePage(page);
+    setIsMobileOpen(false);
+
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
+  };
+
+  // Open the Tasks page and request its creation form.
+  const handleCreateTask = () => {
+    setActivePage("tasks");
+    setIsMobileOpen(false);
+    setTaskCreateRequest((previous) => previous + 1);
+
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
+  };
+
+  const handleMobileMenuOpen = () => {
+    setIsMobileOpen(true);
+  };
+
+  const handleMobileMenuClose = () => {
     setIsMobileOpen(false);
   };
 
+  // Render the selected page.
   const renderPage = () => {
     switch (activePage) {
       case "dashboard":
-        return <Dashboard setActivePage={setActivePage} />;
+        return (
+          <Dashboard setActivePage={handlePageChange} />
+        );
 
       case "calendar":
         return <CalendarPage />;
 
       case "tasks":
-        return <Tasks />;
+        return (
+          <Tasks createRequest={taskCreateRequest} />
+        );
 
       case "academics":
         return <Academic />;
@@ -114,10 +166,14 @@ function App() {
         return <Analytics />;
 
       case "settings":
-        return <Settings onThemeChange={handleThemeChange} />;
+        return (
+          <Settings onThemeChange={handleThemeChange} />
+        );
 
       default:
-        return <Dashboard setActivePage={setActivePage} />;
+        return (
+          <Dashboard setActivePage={handlePageChange} />
+        );
     }
   };
 
@@ -125,22 +181,23 @@ function App() {
     <div className="app-layout">
       <Sidebar
         activePage={activePage}
-        setActivePage={setActivePage}
+        setActivePage={handlePageChange}
         isMobileOpen={isMobileOpen}
-        onClose={closeMobileSidebar}
+        onClose={handleMobileMenuClose}
       />
 
       <div className="app-main">
         <Navbar
-          setActivePage={setActivePage}
-          onMenuClick={() => setIsMobileOpen(true)}
+          setActivePage={handlePageChange}
+          onMenuClick={handleMobileMenuOpen}
+          onCreateTask={handleCreateTask}
         />
 
         <main className="main-content">
           {renderPage()}
         </main>
 
-        <Footer setActivePage={setActivePage} />
+        <Footer setActivePage={handlePageChange} />
       </div>
     </div>
   );

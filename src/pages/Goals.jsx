@@ -17,39 +17,6 @@ import {
 
 const STORAGE_KEY = "calander_goals";
 
-const sampleGoals = [
-  {
-    id: 1,
-    title: "Complete React Learning",
-    description: "Learn React fundamentals and build practical projects.",
-    category: "Learning",
-    priority: "High",
-    targetDate: "2027-01-31",
-    progress: 65,
-    completed: false,
-  },
-  {
-    id: 2,
-    title: "Improve Daily Fitness",
-    description: "Build a consistent exercise and fitness routine.",
-    category: "Personal",
-    priority: "Medium",
-    targetDate: "2027-02-15",
-    progress: 35,
-    completed: false,
-  },
-  {
-    id: 3,
-    title: "Complete CALANDER",
-    description: "Build and launch the productivity management platform.",
-    category: "Project",
-    priority: "High",
-    targetDate: "2027-03-01",
-    progress: 45,
-    completed: false,
-  },
-];
-
 const emptyForm = {
   title: "",
   description: "",
@@ -59,43 +26,46 @@ const emptyForm = {
   progress: 0,
 };
 
+const clampProgress = (value) =>
+  Math.min(100, Math.max(0, Number(value) || 0));
+
 const readGoals = () => {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
 
-    if (!saved) return sampleGoals;
+    if (!saved) return [];
 
     const parsed = JSON.parse(saved);
 
-    if (!Array.isArray(parsed)) return sampleGoals;
+    if (!Array.isArray(parsed)) return [];
 
     return parsed.map((goal) => {
-      const progress = Math.min(
-        100,
-        Math.max(0, Number(goal.progress) || 0)
-      );
+      const progress = clampProgress(goal.progress);
 
       return {
         ...goal,
+        title: goal.title || "",
+        description: goal.description || "",
+        category: goal.category || "Personal",
+        priority: goal.priority || "Medium",
+        targetDate: goal.targetDate || "",
         progress,
         completed: Boolean(goal.completed) || progress === 100,
       };
     });
   } catch {
-    return sampleGoals;
+    return [];
   }
 };
 
 function Goals() {
   const [goals, setGoals] = useState(readGoals);
-
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState({ ...emptyForm });
 
-  // Save goals whenever they change.
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(goals));
@@ -114,14 +84,13 @@ function Goals() {
       )
     : 0;
 
-  // Search and filter goals.
   const filteredGoals = useMemo(() => {
     return goals.filter((goal) => {
       const searchText = search.toLowerCase();
 
       const matchesSearch =
-        (goal.title || "").toLowerCase().includes(searchText) ||
-        (goal.description || "").toLowerCase().includes(searchText);
+        goal.title.toLowerCase().includes(searchText) ||
+        goal.description.toLowerCase().includes(searchText);
 
       const matchesFilter =
         filter === "All" ||
@@ -133,14 +102,12 @@ function Goals() {
     });
   }, [goals, search, filter]);
 
-  // Open create modal.
   const openCreateModal = () => {
     setEditingId(null);
     setForm({ ...emptyForm });
     setShowModal(true);
   };
 
-  // Open edit modal.
   const openEditModal = (goal) => {
     setEditingId(goal.id);
 
@@ -156,14 +123,12 @@ function Goals() {
     setShowModal(true);
   };
 
-  // Close modal and reset form.
   const closeModal = () => {
     setShowModal(false);
     setEditingId(null);
     setForm({ ...emptyForm });
   };
 
-  // Create or update a goal.
   const handleSubmit = (event) => {
     event.preventDefault();
 
@@ -171,10 +136,7 @@ function Goals() {
 
     if (!title) return;
 
-    const progress = Math.min(
-      100,
-      Math.max(0, Number(form.progress) || 0)
-    );
+    const progress = clampProgress(form.progress);
 
     const updatedGoal = {
       ...form,
@@ -188,10 +150,7 @@ function Goals() {
       setGoals((previous) =>
         previous.map((goal) =>
           goal.id === editingId
-            ? {
-                ...goal,
-                ...updatedGoal,
-              }
+            ? { ...goal, ...updatedGoal }
             : goal
         )
       );
@@ -208,12 +167,8 @@ function Goals() {
     closeModal();
   };
 
-  // Update progress using the slider.
   const updateProgress = (id, value) => {
-    const progress = Math.min(
-      100,
-      Math.max(0, Number(value) || 0)
-    );
+    const progress = clampProgress(value);
 
     setGoals((previous) =>
       previous.map((goal) =>
@@ -228,7 +183,6 @@ function Goals() {
     );
   };
 
-  // Complete or reopen a goal.
   const toggleCompleted = (id) => {
     setGoals((previous) =>
       previous.map((goal) =>
@@ -245,7 +199,6 @@ function Goals() {
     );
   };
 
-  // Delete a goal.
   const deleteGoal = (id) => {
     const confirmed = window.confirm(
       "Are you sure you want to delete this goal?"
@@ -258,7 +211,6 @@ function Goals() {
     );
   };
 
-  // Format target date.
   const formatDate = (date) => {
     if (!date) return "No target date";
 
@@ -275,7 +227,6 @@ function Goals() {
     });
   };
 
-  // Check deadline status.
   const getDeadlineStatus = (date, completed) => {
     if (completed) return "Completed";
     if (!date) return "No deadline";
@@ -294,7 +245,7 @@ function Goals() {
 
   return (
     <div className="goals-page">
-      {/* Page Header */}
+
       <div className="page-header">
         <div>
           <h1>Goals</h1>
@@ -311,7 +262,6 @@ function Goals() {
         </button>
       </div>
 
-      {/* Statistics */}
       <div className="stats-grid">
         <div className="stat-card">
           <div className="stat-icon purple">
@@ -354,7 +304,6 @@ function Goals() {
         </div>
       </div>
 
-      {/* Search and Filters */}
       <div className="goals-toolbar">
         <div className="goals-search">
           <Search size={18} />
@@ -381,7 +330,6 @@ function Goals() {
         </select>
       </div>
 
-      {/* Goals List */}
       <div className="goals-list-header">
         <h2>My Goals</h2>
         <span>{filteredGoals.length} goals</span>
@@ -390,8 +338,29 @@ function Goals() {
       {filteredGoals.length === 0 ? (
         <div className="empty-state">
           <Target size={42} />
-          <h3>No goals found</h3>
-          <p>Create a goal or change your search filters.</p>
+
+          <h3>
+            {goals.length === 0
+              ? "Your goals list is empty"
+              : "No goals found"}
+          </h3>
+
+          <p>
+            {goals.length === 0
+              ? "Create your first goal and start tracking your progress."
+              : "Try changing your search or filters."}
+          </p>
+
+          {goals.length === 0 && (
+            <button
+              type="button"
+              className="primary-button"
+              onClick={openCreateModal}
+            >
+              <Plus size={17} />
+              Create Your First Goal
+            </button>
+          )}
         </div>
       ) : (
         <div className="goals-grid">
@@ -514,7 +483,6 @@ function Goals() {
         </div>
       )}
 
-      {/* Create / Edit Goal Modal */}
       {showModal && (
         <div
           className="modal-overlay"
@@ -525,6 +493,7 @@ function Goals() {
           }}
         >
           <div className="modal-content goal-modal">
+
             <div className="modal-header">
               <div>
                 <h2>
@@ -676,6 +645,7 @@ function Goals() {
                 </button>
               </div>
             </form>
+
           </div>
         </div>
       )}
