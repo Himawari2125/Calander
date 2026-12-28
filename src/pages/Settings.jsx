@@ -29,6 +29,7 @@ const defaultSettings = {
   },
   preferences: {
     theme: "light",
+    season: "none",
     language: "English",
     timezone: "Asia/Kolkata",
     dateFormat: "DD/MM/YYYY",
@@ -64,12 +65,13 @@ function loadSettings() {
         ...(parsed.notifications || {}),
       },
     };
-  } catch {
+  } catch (error) {
+    console.error("Unable to load settings:", error);
     return defaultSettings;
   }
 }
 
-function Settings({ onThemeChange }) {
+function Settings({ onThemeChange, onSeasonChange }) {
   const [activeTab, setActiveTab] = useState("profile");
   const [settings, setSettings] = useState(loadSettings);
   const [message, setMessage] = useState("");
@@ -85,6 +87,7 @@ function Settings({ onThemeChange }) {
     { id: "backup", label: "Data Backup", Icon: Database },
   ];
 
+  // Update profile information.
   const updateProfile = (field, value) => {
     setSettings((previous) => ({
       ...previous,
@@ -97,6 +100,7 @@ function Settings({ onThemeChange }) {
     setMessage("");
   };
 
+  // Update application preferences.
   const updatePreference = (field, value) => {
     setSettings((previous) => ({
       ...previous,
@@ -110,9 +114,14 @@ function Settings({ onThemeChange }) {
       onThemeChange?.(value);
     }
 
+    if (field === "season") {
+      onSeasonChange?.(value);
+    }
+
     setMessage("");
   };
 
+  // Update notification preferences.
   const updateNotification = (field) => {
     setSettings((previous) => ({
       ...previous,
@@ -125,6 +134,7 @@ function Settings({ onThemeChange }) {
     setMessage("");
   };
 
+  // Save settings to localStorage.
   const saveSettings = (event) => {
     event.preventDefault();
 
@@ -137,6 +147,7 @@ function Settings({ onThemeChange }) {
     }
   };
 
+  // Profile section.
   const renderProfile = () => (
     <div className="settings-panel">
       <h2>Profile Information</h2>
@@ -186,6 +197,7 @@ function Settings({ onThemeChange }) {
     </div>
   );
 
+  // Appearance section.
   const renderAppearance = () => {
     const themes = [
       {
@@ -220,6 +232,7 @@ function Settings({ onThemeChange }) {
             <label className="settings-option" key={theme.id}>
               <div className="settings-option-info">
                 <Icon size={21} />
+
                 <div>
                   <h3>{theme.title}</h3>
                   <p>{theme.description}</p>
@@ -239,9 +252,55 @@ function Settings({ onThemeChange }) {
           );
         })}
 
+        <div className="settings-divider"></div>
+
+        <h2>Seasonal Appearance</h2>
+        <p>Give CALANDER a seasonal look throughout the year.</p>
+
+        <label className="settings-option">
+          <div className="settings-option-info">
+            <Sun size={21} />
+
+            <div>
+              <h3>Default Theme</h3>
+              <p>Use your normal CALANDER appearance.</p>
+            </div>
+          </div>
+
+          <input
+            type="radio"
+            name="season"
+            value="none"
+            checked={(preferences.season || "none") === "none"}
+            onChange={() => updatePreference("season", "none")}
+          />
+        </label>
+
+        <label className="settings-option">
+          <div className="settings-option-info">
+            <span style={{ fontSize: "22px" }}>❄️</span>
+
+            <div>
+              <h3>January — Winter</h3>
+              <p>
+                Cool icy blue colors and a fresh winter appearance.
+              </p>
+            </div>
+          </div>
+
+          <input
+            type="radio"
+            name="season"
+            value="january"
+            checked={preferences.season === "january"}
+            onChange={() => updatePreference("season", "january")}
+          />
+        </label>
+
         <div className="settings-option">
           <div className="settings-option-info">
             <Palette size={21} />
+
             <div>
               <h3>Accent Color</h3>
               <p>Default CALANDER accent color.</p>
@@ -254,6 +313,7 @@ function Settings({ onThemeChange }) {
     );
   };
 
+  // Notifications section.
   const renderNotifications = () => {
     const notificationOptions = [
       {
@@ -300,6 +360,7 @@ function Settings({ onThemeChange }) {
             <div className="settings-option" key={option.id}>
               <div className="settings-option-info">
                 <Icon size={21} />
+
                 <div>
                   <h3>{option.title}</h3>
                   <p>{option.description}</p>
@@ -319,6 +380,7 @@ function Settings({ onThemeChange }) {
     );
   };
 
+  // General preferences section.
   const renderPreferences = () => (
     <div className="settings-panel">
       <h2>General Preferences</h2>
@@ -326,6 +388,7 @@ function Settings({ onThemeChange }) {
 
       <div className="settings-form-group">
         <label htmlFor="language">Language</label>
+
         <select
           id="language"
           value={preferences.language}
@@ -340,6 +403,7 @@ function Settings({ onThemeChange }) {
 
       <div className="settings-form-group">
         <label htmlFor="timezone">Time Zone</label>
+
         <select
           id="timezone"
           value={preferences.timezone}
@@ -347,7 +411,9 @@ function Settings({ onThemeChange }) {
             updatePreference("timezone", event.target.value)
           }
         >
-          <option value="Asia/Kolkata">India Standard Time (IST)</option>
+          <option value="Asia/Kolkata">
+            India Standard Time (IST)
+          </option>
           <option value="UTC">UTC</option>
           <option value="Europe/London">London</option>
           <option value="America/New_York">New York</option>
@@ -356,6 +422,7 @@ function Settings({ onThemeChange }) {
 
       <div className="settings-form-group">
         <label htmlFor="date-format">Date Format</label>
+
         <select
           id="date-format"
           value={preferences.dateFormat}
@@ -371,6 +438,7 @@ function Settings({ onThemeChange }) {
     </div>
   );
 
+  // Security section.
   const renderSecurity = () => (
     <div className="settings-panel">
       <h2>Security</h2>
@@ -379,6 +447,7 @@ function Settings({ onThemeChange }) {
       <div className="settings-option">
         <div className="settings-option-info">
           <Lock size={21} />
+
           <div>
             <h3>Password</h3>
             <p>Change your account password.</p>
@@ -397,6 +466,7 @@ function Settings({ onThemeChange }) {
       <div className="settings-option">
         <div className="settings-option-info">
           <Shield size={21} />
+
           <div>
             <h3>Two-Factor Authentication</h3>
             <p>Add another layer of account security.</p>
@@ -414,6 +484,7 @@ function Settings({ onThemeChange }) {
     </div>
   );
 
+  // Select the active settings panel.
   const renderActivePanel = () => {
     switch (activeTab) {
       case "profile":

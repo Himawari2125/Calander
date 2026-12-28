@@ -14,11 +14,120 @@ import {
 
 const STORAGE_KEY = "calander_events";
 
+// Combined Himachal Pradesh + Punjab holiday calendar for 2027.
+// Duplicate dates are combined into a single entry where appropriate.
+const HOLIDAYS_2027 = [
+  // JANUARY
+  ["2027-01-01", "New Year's Day", "restricted"],
+  ["2027-01-13", "Lohri", "restricted"],
+  ["2027-01-14", "Makar Sankranti", "restricted"],
+  ["2027-01-15", "Guru Gobind Singh Ji's Birthday", "gazetted"],
+  ["2027-01-25", "Himachal Pradesh Statehood Day", "gazetted"],
+  ["2027-01-26", "Republic Day", "gazetted"],
+  ["2027-01-27", "Nirwan Diwas of Bhagwan Adinath Ji", "restricted"],
+
+  // FEBRUARY
+  ["2027-02-11", "Basant Panchami", "restricted"],
+  ["2027-02-20", "Guru Ravidas Jayanti", "gazetted"],
+
+  // MARCH
+  ["2027-03-02", "Swami Dayananda Saraswati Jayanti", "restricted"],
+  ["2027-03-06", "Maha Shivratri", "gazetted"],
+  ["2027-03-08", "International Women's Day", "restricted"],
+  ["2027-03-10", "Id-ul-Fitr", "gazetted"],
+  ["2027-03-23", "Holi / Shaheedi Diwas / Hola Mohalla", "gazetted"],
+  ["2027-03-26", "Good Friday", "gazetted"],
+  ["2027-03-28", "Easter Sunday", "restricted"],
+
+  // APRIL
+  ["2027-04-08", "Guru Nabha Dass Ji's Birthday", "gazetted"],
+  ["2027-04-14", "Vaisakhi / Dr. B. R. Ambedkar Jayanti", "gazetted"],
+  ["2027-04-15", "Himachal Day / Ram Navami", "gazetted"],
+  ["2027-04-19", "Mahavir Jayanti", "restricted"],
+
+  // MAY
+  ["2027-05-01", "May Day", "gazetted"],
+  ["2027-05-08", "Parshuram Jayanti", "gazetted"],
+  ["2027-05-09", "Rabindranath Tagore's Birthday", "restricted"],
+  ["2027-05-17", "Id-ul-Zuha (Bakrid)", "gazetted"],
+  ["2027-05-20", "Buddha Purnima", "restricted"],
+
+  // JUNE
+  ["2027-06-07", "Maharana Pratap Jayanti", "gazetted"],
+  ["2027-06-08", "Guru Arjun Dev Ji's Martyrdom Day", "gazetted"],
+  ["2027-06-14", "Nirjala Ekadashi", "restricted"],
+  ["2027-06-16", "Muharram", "gazetted"],
+  ["2027-06-18", "Sant Kabir Jayanti", "gazetted"],
+  ["2027-06-29", "Maharaja Ranjit Singh Ji's Death Anniversary", "restricted"],
+
+  // JULY
+  ["2027-07-31", "Shaheed Udham Singh Martyrdom Day", "gazetted"],
+
+  // AUGUST
+  ["2027-08-15", "Independence Day", "gazetted"],
+  ["2027-08-17", "Raksha Bandhan", "gazetted"],
+  ["2027-08-25", "Janmashtami", "gazetted"],
+
+  // SEPTEMBER
+  ["2027-09-01", "Pehla Parkash Utsav", "restricted"],
+  ["2027-09-04", "Ganesh Chaturthi / Samvatsari Diwas", "restricted"],
+  ["2027-09-05", "Baba Jiwan Singh Ji's Birthday", "restricted"],
+  ["2027-09-09", "Baba Sri Chand Ji's Birthday", "restricted"],
+  ["2027-09-12", "Saragarhi Day", "restricted"],
+  ["2027-09-14", "Anant Chaturdashi", "restricted"],
+  ["2027-09-28", "Shaheed Bhagat Singh Ji's Birthday", "restricted"],
+  ["2027-09-30", "Maharaja Agrasain Jayanti", "gazetted"],
+
+  // OCTOBER
+  ["2027-10-02", "Gandhi Jayanti", "gazetted"],
+  ["2027-10-07", "Dussehra (Mahashtami)", "restricted"],
+  ["2027-10-09", "Dussehra", "gazetted"],
+  ["2027-10-15", "Maharishi Valmiki Jayanti", "gazetted"],
+  ["2027-10-16", "Baba Banda Singh Bahadur's Birthday", "restricted"],
+  ["2027-10-17", "Guru Ram Das Ji's Birthday", "restricted"],
+  ["2027-10-18", "Karva Chauth", "restricted"],
+  ["2027-10-18", "Karva Chauth (Women employees)", "women"],
+  ["2027-10-29", "Diwali", "gazetted"],
+  ["2027-10-30", "Govardhan Puja / Vishwakarma Day", "restricted"],
+  ["2027-10-31", "Bhai Duj (Women employees)", "women"],
+  ["2027-10-31", "Guru Gaddi Diwas", "restricted"],
+
+  // NOVEMBER
+  ["2027-11-01", "New Punjab Day", "restricted"],
+  ["2027-11-04", "Chhath Puja", "restricted"],
+  ["2027-11-10", "Sant Namdev Ji's Birthday", "restricted"],
+  ["2027-11-14", "Guru Nanak Dev Ji's Birthday", "gazetted"],
+  ["2027-11-16", "Kartar Singh Sarabha Martyrdom Day", "gazetted"],
+  ["2027-11-24", "Guru Teg Bahadur Martyrdom Day", "restricted"],
+
+  // DECEMBER
+  ["2027-12-03", "Guru Teg Bahadur Ji's Martyrdom Day", "gazetted"],
+  ["2027-12-24", "Christmas Eve", "restricted"],
+  ["2027-12-25", "Christmas", "gazetted"],
+  ["2027-12-26", "Shaheedi Sabha, Fatehgarh Sahib", "restricted"],
+  ["2027-12-27", "Shaheedi Sabha, Fatehgarh Sahib", "restricted"],
+  ["2027-12-28", "Shaheedi Sabha, Fatehgarh Sahib", "gazetted"],
+  ["2027-12-29", "Shaheedi Sabha, Fatehgarh Sahib", "restricted"],
+];
+
+const HOLIDAY_COLORS = {
+  gazetted: "#dc4545",
+  restricted: "#24965b",
+  women: "#dc4545",
+  observance: "#3478db",
+};
+
+const HOLIDAY_LABELS = {
+  gazetted: "Public Holiday",
+  restricted: "Restricted Holiday",
+  women: "Special Holiday",
+  observance: "Important Day",
+};
+
 const formatDate = (date) => {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
-
   return `${year}-${month}-${day}`;
 };
 
@@ -26,7 +135,6 @@ const readEvents = () => {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     const parsed = saved ? JSON.parse(saved) : [];
-
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
@@ -49,16 +157,14 @@ function CalendarPage() {
   const [currentDate, setCurrentDate] = useState(
     new Date(today.getFullYear(), today.getMonth(), 1)
   );
-
   const [selectedDate, setSelectedDate] = useState(todayKey);
   const [events, setEvents] = useState(readEvents);
   const [showForm, setShowForm] = useState(false);
-
+  const [showRestricted, setShowRestricted] = useState(true);
   const [formData, setFormData] = useState(() =>
     createEmptyForm(todayKey)
   );
 
-  // Save events whenever they change.
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
@@ -81,23 +187,37 @@ function CalendarPage() {
     const firstDay = new Date(year, month, 1);
     const startingDay = (firstDay.getDay() + 6) % 7;
     const daysInMonth = new Date(year, month + 1, 0).getDate();
-
     const totalCells = Math.ceil((startingDay + daysInMonth) / 7) * 7;
 
     return Array.from({ length: totalCells }, (_, index) => {
       const day = index - startingDay + 1;
-
-      if (day < 1 || day > daysInMonth) {
-        return null;
-      }
-
+      if (day < 1 || day > daysInMonth) return null;
       return new Date(year, month, day);
     });
   }, [year, month]);
 
+  const visibleHolidays = useMemo(
+    () =>
+      HOLIDAYS_2027
+        .filter((holiday) =>
+          showRestricted || holiday[2] !== "restricted"
+        )
+        .map((holiday, index) => ({
+          id: `holiday-${index}`,
+          date: holiday[0],
+          title: holiday[1],
+          type: holiday[2],
+        })),
+    [showRestricted]
+  );
+
   const selectedEvents = events
     .filter((event) => event.date === selectedDate)
     .sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+
+  const selectedHolidays = visibleHolidays.filter(
+    (holiday) => holiday.date === selectedDate
+  );
 
   const previousMonth = () => {
     setCurrentDate(new Date(year, month - 1, 1));
@@ -109,7 +229,6 @@ function CalendarPage() {
 
   const goToToday = () => {
     const now = new Date();
-
     setCurrentDate(new Date(now.getFullYear(), now.getMonth(), 1));
     setSelectedDate(formatDate(now));
   };
@@ -145,13 +264,10 @@ function CalendarPage() {
     };
 
     setEvents((previousEvents) => [...previousEvents, newEvent]);
-
     setSelectedDate(formData.date);
-
     setCurrentDate(
       new Date(parsedDate.getFullYear(), parsedDate.getMonth(), 1)
     );
-
     setShowForm(false);
     setFormData(createEmptyForm(formData.date));
   };
@@ -171,9 +287,17 @@ function CalendarPage() {
   const categoryClass = (category = "Other") =>
     category.toLowerCase().replace(/\s+/g, "-");
 
+  const dateHolidays = (dateKey) =>
+    visibleHolidays.filter((holiday) => holiday.date === dateKey);
+
+  const holidayStyle = (type) => ({
+    backgroundColor: `${HOLIDAY_COLORS[type]}18`,
+    borderLeft: `3px solid ${HOLIDAY_COLORS[type]}`,
+    color: HOLIDAY_COLORS[type],
+  });
+
   return (
     <div className="calendar-page">
-      {/* Page Header */}
       <div className="calendar-page-header">
         <div>
           <span className="calendar-eyebrow">PLAN YOUR TIME</span>
@@ -191,13 +315,30 @@ function CalendarPage() {
         </button>
       </div>
 
+      <div className="calendar-holiday-controls">
+        <label className="calendar-restricted-toggle">
+          <input
+            type="checkbox"
+            checked={showRestricted}
+            onChange={(event) => setShowRestricted(event.target.checked)}
+          />
+          Show restricted holidays
+        </label>
+      </div>
+
       <div className="calendar-workspace">
-        {/* Main Calendar */}
         <section className="calendar-main-card">
           <div className="calendar-toolbar">
             <div className="calendar-month-title">
               <h2>{monthName}</h2>
-              <span>{events.length} total events</span>
+              <span>
+                {events.length} personal events ·{" "}
+                {visibleHolidays.filter((item) =>
+                  item.date.startsWith(
+                    `${year}-${String(month + 1).padStart(2, "0")}`
+                  )
+                ).length} holidays
+              </span>
             </div>
 
             <div className="calendar-toolbar-actions">
@@ -247,11 +388,10 @@ function CalendarPage() {
               }
 
               const dateKey = formatDate(date);
-
               const dayEvents = events.filter(
                 (event) => event.date === dateKey
               );
-
+              const dayHolidays = dateHolidays(dateKey);
               const isToday = dateKey === todayKey;
               const isSelected = dateKey === selectedDate;
 
@@ -264,7 +404,7 @@ function CalendarPage() {
                     ${isSelected ? "is-selected" : ""}
                   `}
                   onClick={() => setSelectedDate(dateKey)}
-                  aria-label={`${date.getDate()} ${monthName}, ${dayEvents.length} events`}
+                  aria-label={`${date.getDate()} ${monthName}, ${dayEvents.length + dayHolidays.length} entries`}
                   aria-pressed={isSelected}
                 >
                   <span className="calendar-day-number">
@@ -272,6 +412,17 @@ function CalendarPage() {
                   </span>
 
                   <span className="calendar-day-events">
+                    {dayHolidays.slice(0, 2).map((holiday) => (
+                      <span
+                        key={holiday.id}
+                        className="calendar-event-dot calendar-holiday-dot"
+                        style={holidayStyle(holiday.type)}
+                        title={holiday.title}
+                      >
+                        {holiday.title}
+                      </span>
+                    ))}
+
                     {dayEvents.slice(0, 2).map((item) => (
                       <span
                         key={item.id}
@@ -281,9 +432,9 @@ function CalendarPage() {
                       </span>
                     ))}
 
-                    {dayEvents.length > 2 && (
+                    {dayHolidays.length + dayEvents.length > 4 && (
                       <span className="calendar-more-events">
-                        +{dayEvents.length - 2} more
+                        +{dayHolidays.length + dayEvents.length - 4} more
                       </span>
                     )}
                   </span>
@@ -292,24 +443,42 @@ function CalendarPage() {
             })}
           </div>
 
-          <div className="calendar-legend">
-            <span><i className="legend-personal" /> Personal</span>
-            <span><i className="legend-study" /> Study</span>
-            <span><i className="legend-work" /> Work</span>
-            <span><i className="legend-other" /> Other</span>
+          <div className="calendar-legend calendar-holiday-legend">
+            <span>
+              <i style={{ background: HOLIDAY_COLORS.gazetted }} />
+              Public Holiday
+            </span>
+            <span>
+              <i style={{ background: HOLIDAY_COLORS.restricted }} />
+              Restricted Holiday
+            </span>
+            <span>
+              <i style={{ background: HOLIDAY_COLORS.observance }} />
+              Important Day
+            </span>
+            <span>
+              <i className="legend-personal" />
+              Personal
+            </span>
+            <span>
+              <i className="legend-study" />
+              Study
+            </span>
+            <span>
+              <i className="legend-work" />
+              Work
+            </span>
           </div>
         </section>
 
-        {/* Selected Date Agenda */}
         <aside className="calendar-agenda-card">
           <div className="calendar-agenda-header">
             <div>
               <span className="calendar-eyebrow">YOUR SCHEDULE</span>
-
               <h2>
                 {new Date(`${selectedDate}T00:00:00`).toLocaleDateString(
                   "en-IN",
-                  { day: "numeric", month: "long" }
+                  { day: "numeric", month: "long", year: "numeric" }
                 )}
               </h2>
             </div>
@@ -318,11 +487,10 @@ function CalendarPage() {
           </div>
 
           <p className="calendar-agenda-count">
-            {selectedEvents.length} event
-            {selectedEvents.length === 1 ? "" : "s"} scheduled
+            {selectedEvents.length + selectedHolidays.length} entries scheduled
           </p>
 
-          {selectedEvents.length === 0 ? (
+          {selectedHolidays.length === 0 && selectedEvents.length === 0 ? (
             <div className="calendar-no-events">
               <CalendarDays size={34} />
               <h3>No events planned</h3>
@@ -335,6 +503,26 @@ function CalendarPage() {
             </div>
           ) : (
             <div className="calendar-agenda-list">
+              {selectedHolidays.map((holiday) => (
+                <article
+                  className="calendar-agenda-event calendar-holiday-agenda"
+                  key={holiday.id}
+                  style={holidayStyle(holiday.type)}
+                >
+                  <div
+                    className="agenda-event-marker"
+                    style={{ background: HOLIDAY_COLORS[holiday.type] }}
+                  />
+
+                  <div className="agenda-event-content">
+                    <span className="agenda-event-category">
+                      {HOLIDAY_LABELS[holiday.type]}
+                    </span>
+                    <h3>{holiday.title}</h3>
+                  </div>
+                </article>
+              ))}
+
               {selectedEvents.map((event) => (
                 <article
                   className="calendar-agenda-event"
@@ -393,7 +581,6 @@ function CalendarPage() {
         </aside>
       </div>
 
-      {/* Create Event Modal */}
       {showForm && (
         <div
           className="calendar-modal-backdrop"
@@ -432,10 +619,7 @@ function CalendarPage() {
                 placeholder="e.g. Project meeting"
                 value={formData.title}
                 onChange={(event) =>
-                  setFormData({
-                    ...formData,
-                    title: event.target.value,
-                  })
+                  setFormData({ ...formData, title: event.target.value })
                 }
               />
             </label>
@@ -448,10 +632,7 @@ function CalendarPage() {
                   type="date"
                   value={formData.date}
                   onChange={(event) =>
-                    setFormData({
-                      ...formData,
-                      date: event.target.value,
-                    })
+                    setFormData({ ...formData, date: event.target.value })
                   }
                 />
               </label>
@@ -463,10 +644,7 @@ function CalendarPage() {
                   type="time"
                   value={formData.time}
                   onChange={(event) =>
-                    setFormData({
-                      ...formData,
-                      time: event.target.value,
-                    })
+                    setFormData({ ...formData, time: event.target.value })
                   }
                 />
               </label>
@@ -477,10 +655,7 @@ function CalendarPage() {
               <select
                 value={formData.category}
                 onChange={(event) =>
-                  setFormData({
-                    ...formData,
-                    category: event.target.value,
-                  })
+                  setFormData({ ...formData, category: event.target.value })
                 }
               >
                 <option>Personal</option>
@@ -496,10 +671,7 @@ function CalendarPage() {
                 placeholder="Optional location"
                 value={formData.location}
                 onChange={(event) =>
-                  setFormData({
-                    ...formData,
-                    location: event.target.value,
-                  })
+                  setFormData({ ...formData, location: event.target.value })
                 }
               />
             </label>

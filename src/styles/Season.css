@@ -1,0 +1,229 @@
+
+/* ========================================
+   CALANDER — SEASONAL THEMES
+   January: Winter Theme
+======================================== */
+
+/* ----------------------------------------
+   JANUARY — LIGHT MODE
+---------------------------------------- */
+
+html[data-season="january"] {
+  color-scheme: light;
+
+  --primary: #318bc5;
+  --primary-dark: #216b9e;
+  --primary-light: #e2f3ff;
+
+  --background: #f1f8fd;
+  --surface: #ffffff;
+  --surface-secondary: #eaf4fa;
+  --surface-hover: #e4f1f9;
+
+  --text-primary: #18364d;
+  --text-secondary: #648096;
+  --text-muted: #8da7b9;
+
+  --border: #d6e7f2;
+
+  --success: #269b7b;
+  --warning: #d89b45;
+  --danger: #d66b7c;
+
+  --shadow: 0 5px 20px rgba(52, 112, 151, 0.08);
+}
+
+/* ----------------------------------------
+   JANUARY — DARK MODE
+---------------------------------------- */
+
+html[data-season="january"][data-theme="dark"] {
+  color-scheme: dark;
+
+  --primary: #78bce9;
+  --primary-dark: #9acff2;
+  --primary-light: #24445c;
+
+  --background: #101e2c;
+  --surface: #192d3e;
+  --surface-secondary: #20374b;
+  --surface-hover: #29445a;
+
+  --text-primary: #e7f4fc;
+  --text-secondary: #b0c7d7;
+  --text-muted: #849fb2;
+
+  --border: #304b60;
+
+  --success: #65c7a5;
+  --warning: #f0bc72;
+  --danger: #ed8997;
+
+  --shadow: 0 5px 20px rgba(0, 0, 0, 0.2);
+}
+
+/* ----------------------------------------
+   GENERAL PAGE STYLING
+---------------------------------------- */
+
+html[data-season="january"] body {
+  background: var(--background);
+  color: var(--text-primary);
+}
+
+html[data-season="january"] #root {
+  background: transparent;
+}
+
+/* ----------------------------------------
+   CARDS AND PANELS
+---------------------------------------- */
+
+html[data-season="january"] .stat-card,
+html[data-season="january"] .dashboard-section,
+html[data-season="january"] .task-card,
+html[data-season="january"] .task-list-card,
+html[data-season="january"] .note-card,
+html[data-season="january"] .subject-card,
+html[data-season="january"] .settings-panel,
+html[data-season="january"] .placeholder-page {
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: var(--shadow);
+}
+
+/* ----------------------------------------
+   HEADINGS
+---------------------------------------- */
+
+html[data-season="january"] .page-header h1,
+html[data-season="january"] .dashboard-header h1 {
+  color: var(--text-primary);
+}
+
+/* ----------------------------------------
+   BUTTONS
+---------------------------------------- */
+
+html[data-season="january"] .primary-button,
+html[data-season="january"] .add-button {
+  background: linear-gradient(135deg, #45a5dc, #287fb9);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(49, 139, 197, 0.18);
+}
+
+html[data-season="january"] .primary-button:hover,
+html[data-season="january"] .add-button:hover {
+  background: linear-gradient(135deg, #318bc5, #216b9e);
+}
+
+html[data-season="january"] .secondary-button {
+  border-color: var(--border);
+  color: var(--primary-dark);
+}
+
+/* ----------------------------------------
+   INPUTS
+---------------------------------------- */
+
+html[data-season="january"] input,
+html[data-season="january"] textarea,
+html[data-season="january"] select {
+  background-color: var(--surface);
+  color: var(--text-primary);
+  border-color: var(--border);
+}
+
+html[data-season="january"] input:focus,
+html[data-season="january"] textarea:focus,
+html[data-season="january"] select:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(49, 139, 197, 0.12);
+}
+
+/* ----------------------------------------
+   NAVIGATION
+---------------------------------------- */
+
+html[data-season="january"] .sidebar-link.active,
+html[data-season="january"] .sidebar-link:hover {
+  background: var(--primary-light);
+  color: var(--primary-dark);
+}
+
+/* ----------------------------------------
+   CALENDAR
+---------------------------------------- */
+
+html[data-season="january"] .calendar-day:not(:disabled):hover {
+  background: var(--primary-light);
+  color: var(--primary-dark);
+}
+
+html[data-season="january"] .calendar-day.today {
+  border-color: var(--primary);
+  color: var(--primary-dark);
+}
+
+html[data-season="january"] .calendar-day.selected {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+/* ----------------------------------------
+   WINTER DECORATION
+---------------------------------------- */
+
+html[data-season="january"] .dashboard-header {
+  position: relative;
+}
+
+html[data-season="january"] .dashboard-header::after {
+  content: "❄";
+  position: absolute;
+  right: 16px;
+  top: -12px;
+  font-size: 46px;
+  color: rgba(49, 139, 197, 0.16);
+  pointer-events: none;
+}
+
+/* ----------------------------------------
+   TRANSITIONS
+---------------------------------------- */
+
+html[data-season="january"] body,
+html[data-season="january"] .stat-card,
+html[data-season="january"] .dashboard-section,
+html[data-season="january"] .task-card,
+html[data-season="january"] .settings-panel {
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease,
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+/* ----------------------------------------
+   RESPONSIVE
+---------------------------------------- */
+
+@media (max-width: 768px) {
+  html[data-season="january"] .dashboard-header::after {
+    font-size: 32px;
+  }
+}
+
+/* ----------------------------------------
+   ACCESSIBILITY
+---------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-season="january"] *,
+  html[data-season="january"] *::before,
+  html[data-season="january"] *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
