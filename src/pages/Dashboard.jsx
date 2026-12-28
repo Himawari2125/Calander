@@ -3,15 +3,14 @@ import { useEffect, useState } from "react";
 import {
   CalendarDays,
   CheckCircle2,
-  Clock,
   TrendingUp,
-  Plus,
-  ArrowRight,
   Target,
+  ListTodo,
 } from "lucide-react";
 
 import TaskCard from "../components/TaskCard";
-import Calendar from "../components/Calendar";
+import MiniCalendar from "../components/MiniCalendar";
+import { ITEM_COLORS } from "../utils/itemColors";
 
 const TASKS_KEY = "calander_tasks";
 const EVENTS_KEY = "calander_events";
@@ -19,37 +18,46 @@ const GOALS_KEY = "calander_goals";
 
 function readStorage(key) {
   try {
-    const saved = localStorage.getItem(key);
-
-    if (!saved) return [];
-
-    const parsed = JSON.parse(saved);
-
-    return Array.isArray(parsed) ? parsed : [];
+    const saved = JSON.parse(localStorage.getItem(key) || "[]");
+    return Array.isArray(saved) ? saved : [];
   } catch {
     return [];
   }
 }
 
-function formatEventDate(date) {
-  if (!date) return "Date not set";
-
-  const parsed = new Date(`${date}T00:00:00`);
-
-  if (Number.isNaN(parsed.getTime())) {
-    return date;
+// Fixed: validates calendar dates using local date components,
+// avoiding UTC date shifts.
+function isValidDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
   }
 
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+
+  return (
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day
+  );
+}
+
+function getTodayString() {
   const today = new Date();
-  today.setHours(0, 0, 0, 0);
 
-  const tomorrow = new Date(today);
-  tomorrow.setDate(tomorrow.getDate() + 1);
+  const year = today.getFullYear();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
 
-  if (parsed.getTime() === today.getTime()) return "Today";
-  if (parsed.getTime() === tomorrow.getTime()) return "Tomorrow";
+  return `${year}-${month}-${day}`;
+}
 
-  return parsed.toLocaleDateString("en-IN", {
+function formatEventDate(dateString) {
+  if (!isValidDate(dateString)) return "";
+
+  const [year, month, day] = dateString.split("-").map(Number);
+
+  return new Date(year, month - 1, day).toLocaleDateString("en-IN", {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -61,310 +69,357 @@ function Dashboard({ setActivePage }) {
   const [events, setEvents] = useState(() => readStorage(EVENTS_KEY));
   const [goals, setGoals] = useState(() => readStorage(GOALS_KEY));
 
-  // Refresh dashboard data when the page becomes visible.
   useEffect(() => {
-    const refreshData = () => {
+    const refreshDashboard = () => {
       setTasks(readStorage(TASKS_KEY));
       setEvents(readStorage(EVENTS_KEY));
       setGoals(readStorage(GOALS_KEY));
     };
 
-    window.addEventListener("focus", refreshData);
+    window.addEventListener("focus", refreshDashboard);
+    window.addEventListener("storage", refreshDashboard);
 
     return () => {
-      window.removeEventListener("focus", refreshData);
+      window.removeEventListener("focus", refreshDashboard);
+      window.removeEventListener("storage", refreshDashboard);
     };
   }, []);
 
-  const completedTasks = tasks.filter(
-    (task) => Boolean(task.completed)
-  ).length;
+  const today = getTodayString();
 
+  const completedTasks = tasks.filter((task) => Boolean(task.completed));
   const totalTasks = tasks.length;
 
   const completionPercentage =
     totalTasks > 0
-      ? Math.round((completedTasks / totalTasks) * 100)
+      ? Math.round((completedTasks.length / totalTasks) * 100)
       : 0;
 
   const activeGoals = goals.filter(
     (goal) => !goal.completed && Number(goal.progress) < 100
   ).length;
 
-  const upcomingEvents = [...events]
-    .filter((event) => {
-      if (!event.date) return true;
+  const todaysAndOverdueTasks = tasks
+    .filter((task) => {
+      const deadline = task.deadline || task.dueDate;
 
-      const eventDate = new Date(`${event.date}T00:00:00`);
-      const today = new Date();
+      if (!isValidDate(deadline)) return false;
 
-      today.setHours(0, 0, 0, 0);
-
-      return (
-        !Number.isNaN(eventDate.getTime()) &&
-        eventDate >= today
-      );
+      return deadline <= today && (!task.completed || deadline === today);
     })
     .sort((a, b) => {
-      if (!a.date) return 1;
-      if (!b.date) return -1;
+      const dateA = a.deadline || a.dueDate;
+      const dateB = b.deadline || b.dueDate;
 
-      return a.date.localeCompare(b.date);
+      if (dateA !== dateB) {
+        return dateA.localeCompare(dateB);
+      }
+
+      if (Boolean(a.completed) !== Boolean(b.completed)) {
+        return a.completed ? 1 : -1;
+      }
+
+      const priorityOrder = { High: 0, Medium: 1, Low: 2 };
+
+      return (
+        (priorityOrder[a.priority] ?? 3) -
+        (priorityOrder[b.priority] ?? 3)
+      );
     });
+
+  const upcomingEvents = events
+    .filter((event) => isValidDate(event.date) && event.date >= today)
+    .sort((a, b) => {
+      const dateComparison = a.date.localeCompare(b.date);
+
+      if (dateComparison !== 0) return dateComparison;
+
+      return String(a.time || "").localeCompare(String(b.time || ""));
+    })
+    .slice(0, 5);
 
   const handleTaskComplete = (taskId, completed) => {
     const updatedTasks = tasks.map((task) =>
-      task.id === taskId
-        ? { ...task, completed }
-        : task
+      task.id === taskId ? { ...task, completed } : task
     );
 
     setTasks(updatedTasks);
-
-    try {
-      localStorage.setItem(
-        TASKS_KEY,
-        JSON.stringify(updatedTasks)
-      );
-    } catch (error) {
-      console.error("Unable to update task:", error);
-    }
-  };
-
-  const navigateTo = (page) => {
-    if (setActivePage) {
-      setActivePage(page);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
+    localStorage.setItem(TASKS_KEY, JSON.stringify(updatedTasks));
   };
 
   return (
     <div className="dashboard-page">
-
-      {/* Welcome Header */}
       <div className="dashboard-header">
         <div>
-          <p className="dashboard-greeting">
-            YOUR PRODUCTIVITY SPACE
-          </p>
-
-          <h1>Welcome back!</h1>
-
-          <p className="dashboard-subtitle">
-            Organize your day, focus on your goals and make progress.
-          </p>
+          <h1>Dashboard</h1>
+          <p>Here's an overview of your productivity.</p>
         </div>
-
-        <button
-          type="button"
-          className="primary-button"
-          onClick={() => navigateTo("tasks")}
-        >
-          <Plus size={18} />
-          Create New
-        </button>
       </div>
 
       {/* Statistics */}
       <div className="dashboard-stats">
+        <div className="stat-card">
+          <div
+            className="stat-icon"
+            style={{
+              color: ITEM_COLORS.task.color,
+              backgroundColor: ITEM_COLORS.task.background,
+            }}
+          >
+            <ListTodo size={22} />
+          </div>
+          <div>
+            <p>Total Tasks</p>
+            <h2>{totalTasks}</h2>
+          </div>
+        </div>
 
         <div className="stat-card">
-          <div className="stat-icon blue">
+          <div
+            className="stat-icon"
+            style={{
+              color: ITEM_COLORS.task.color,
+              backgroundColor: ITEM_COLORS.task.background,
+            }}
+          >
             <CheckCircle2 size={22} />
           </div>
-
           <div>
             <p>Completed Tasks</p>
-            <h2>{completedTasks}</h2>
-            <span className="stat-description">
-              Out of {totalTasks} tasks
-            </span>
+            <h2>{completedTasks.length}</h2>
           </div>
         </div>
 
         <div className="stat-card">
-          <div className="stat-icon purple">
-            <CalendarDays size={22} />
-          </div>
-
-          <div>
-            <p>Upcoming Events</p>
-            <h2>{upcomingEvents.length}</h2>
-            <span className="stat-description">
-              Scheduled events
-            </span>
-          </div>
-        </div>
-
-        <div className="stat-card">
-          <div className="stat-icon green">
+          <div
+            className="stat-icon"
+            style={{
+              color: ITEM_COLORS.project.color,
+              backgroundColor: ITEM_COLORS.project.background,
+            }}
+          >
             <TrendingUp size={22} />
           </div>
-
           <div>
-            <p>Task Completion</p>
+            <p>Completion Rate</p>
             <h2>{completionPercentage}%</h2>
-            <span className="stat-description">
-              Based on your saved tasks
-            </span>
           </div>
         </div>
 
         <div className="stat-card">
-          <div className="stat-icon orange">
+          <div
+            className="stat-icon"
+            style={{
+              color: ITEM_COLORS.goal.color,
+              backgroundColor: ITEM_COLORS.goal.background,
+            }}
+          >
             <Target size={22} />
           </div>
-
           <div>
             <p>Active Goals</p>
             <h2>{activeGoals}</h2>
-            <span className="stat-description">
-              Goals in progress
-            </span>
           </div>
         </div>
-
       </div>
 
-      {/* Main Dashboard Content */}
       <div className="dashboard-content">
-
-        {/* Tasks */}
-        <section className="dashboard-section tasks-section">
-
-          <div className="section-header">
-            <div>
-              <h2>Today's Tasks</h2>
-              <p>Keep moving forward with your priorities.</p>
-            </div>
-
-            <button
-              type="button"
-              className="view-all-link"
-              onClick={() => navigateTo("tasks")}
-            >
-              View all
-              <ArrowRight size={16} />
-            </button>
-          </div>
-
-          <div className="dashboard-task-list">
-            {tasks.length === 0 ? (
-              <div className="empty-state">
-                <CheckCircle2 size={36} />
-                <h3>No tasks yet</h3>
-                <p>Add your first task to get started.</p>
-
-                <button
-                  type="button"
-                  className="primary-button"
-                  onClick={() => navigateTo("tasks")}
-                >
-                  <Plus size={16} />
-                  Add Task
-                </button>
+        <div className="dashboard-main-column">
+          {/* Tasks */}
+          <section className="dashboard-section">
+            <div className="section-header">
+              <div>
+                <h2>Today's Tasks & Overdue</h2>
+                <p>Tasks due today and unfinished past tasks</p>
               </div>
-            ) : (
-              tasks.slice(0, 5).map((task) => (
-                <TaskCard
-                  key={task.id}
-                  title={task.title}
-                  description={task.description}
-                  category={task.category}
-                  priority={task.priority}
-                  deadline={task.deadline || task.dueDate || "Not set"}
-                  completed={Boolean(task.completed)}
-                  onComplete={(completed) =>
-                    handleTaskComplete(task.id, completed)
-                  }
-                />
-              ))
-            )}
-          </div>
-
-        </section>
-
-        {/* Calendar */}
-        <section className="dashboard-section calendar-section">
-
-          <div className="section-header">
-            <div>
-              <h2>Calendar</h2>
-              <p>Keep track of your schedule.</p>
-            </div>
-          </div>
-
-          <Calendar />
-
-        </section>
-
-      </div>
-
-      {/* Upcoming Events */}
-      <section className="dashboard-section upcoming-section">
-
-        <div className="section-header">
-          <div>
-            <h2>Upcoming Events</h2>
-            <p>Here is what is coming up next.</p>
-          </div>
-
-          <button
-            type="button"
-            className="view-all-link"
-            onClick={() => navigateTo("calendar")}
-          >
-            View calendar
-            <ArrowRight size={16} />
-          </button>
-        </div>
-
-        <div className="upcoming-events-list">
-
-          {upcomingEvents.length === 0 ? (
-            <div className="empty-state">
-              <CalendarDays size={36} />
-              <h3>No upcoming events</h3>
-              <p>Your scheduled events will appear here.</p>
 
               <button
-                type="button"
-                className="primary-button"
-                onClick={() => navigateTo("calendar")}
+                className="view-all-btn"
+                onClick={() => setActivePage?.("tasks")}
               >
-                <Plus size={16} />
-                Add Event
+                View All
               </button>
             </div>
-          ) : (
-            upcomingEvents.slice(0, 5).map((event) => (
-              <div className="upcoming-event" key={event.id}>
 
-                <div className="event-indicator"></div>
-
-                <div className="event-information">
-                  <h3>{event.title}</h3>
-                  <p>{event.category || "General"}</p>
+            <div className="dashboard-task-list">
+              {todaysAndOverdueTasks.length > 0 ? (
+                todaysAndOverdueTasks.slice(0, 5).map((task) => (
+                  <div
+                    key={task.id}
+                    style={{
+                      borderLeft: `4px solid ${ITEM_COLORS.task.color}`,
+                      borderRadius: "10px",
+                      backgroundColor: ITEM_COLORS.task.background,
+                      padding: "4px 0 4px 8px",
+                      marginBottom: "10px",
+                    }}
+                  >
+                    <TaskCard
+                      title={task.title}
+                      description={task.description}
+                      category={task.category}
+                      priority={task.priority}
+                      deadline={task.deadline || task.dueDate}
+                      completed={Boolean(task.completed)}
+                      onComplete={(completed) =>
+                        handleTaskComplete(task.id, completed)
+                      }
+                    />
+                  </div>
+                ))
+              ) : (
+                <div className="dashboard-empty-state">
+                  <CheckCircle2 size={28} />
+                  <p>No tasks due today. You're all caught up!</p>
                 </div>
+              )}
+            </div>
+          </section>
 
-                <div className="event-date">
-                  <CalendarDays size={15} />
-                  {formatEventDate(event.date)}
-                </div>
-
-                <div className="event-time">
-                  <Clock size={15} />
-                  {event.time || "Time not set"}
-                </div>
-
+          {/* Events */}
+          <section className="dashboard-section">
+            <div className="section-header">
+              <div>
+                <h2>Upcoming Events</h2>
+                <p>Your next scheduled events</p>
               </div>
-            ))
-          )}
 
+              <button
+                className="view-all-btn"
+                onClick={() => setActivePage?.("calendar")}
+              >
+                View All
+              </button>
+            </div>
+
+            <div className="dashboard-event-list">
+              {upcomingEvents.length > 0 ? (
+                upcomingEvents.map((event) => (
+                  <div
+                    className="dashboard-event-item"
+                    key={event.id}
+                    style={{
+                      borderLeft: `4px solid ${ITEM_COLORS.event.color}`,
+                      backgroundColor: ITEM_COLORS.event.background,
+                      borderRadius: "10px",
+                      padding: "12px",
+                      marginBottom: "10px",
+                    }}
+                  >
+                    <div
+                      className="dashboard-event-icon"
+                      style={{ color: ITEM_COLORS.event.color }}
+                    >
+                      <CalendarDays size={20} />
+                    </div>
+
+                    <div className="dashboard-event-details">
+                      <h3>{event.title}</h3>
+                      <p>
+                        {formatEventDate(event.date)}
+                        {event.time ? ` • ${event.time}` : ""}
+                      </p>
+                      {event.location && <span>{event.location}</span>}
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div className="dashboard-empty-state">
+                  <CalendarDays size={28} />
+                  <p>No upcoming events scheduled.</p>
+                </div>
+              )}
+            </div>
+          </section>
         </div>
 
-      </section>
+        {/* Sidebar */}
+        <div className="dashboard-side-column">
+          <section className="dashboard-section">
+            <div className="section-header">
+              <div>
+                <h2>Calendar</h2>
+                <p>Your monthly overview</p>
+              </div>
+            </div>
 
+            <MiniCalendar
+              onViewCalendar={() => setActivePage?.("calendar")}
+            />
+          </section>
+
+          {/* Quick Overview */}
+          <section className="dashboard-section">
+            <div className="section-header">
+              <div>
+                <h2>Quick Overview</h2>
+                <p>Your productivity summary</p>
+              </div>
+            </div>
+
+            <div className="dashboard-overview-item">
+              <span>Pending Tasks</span>
+              <strong style={{ color: ITEM_COLORS.task.color }}>
+                {totalTasks - completedTasks.length}
+              </strong>
+            </div>
+
+            <div className="dashboard-overview-item">
+              <span>Upcoming Events</span>
+              <strong style={{ color: ITEM_COLORS.event.color }}>
+                {upcomingEvents.length}
+              </strong>
+            </div>
+
+            <div className="dashboard-overview-item">
+              <span>Active Goals</span>
+              <strong style={{ color: ITEM_COLORS.goal.color }}>
+                {activeGoals}
+              </strong>
+            </div>
+
+            <div className="dashboard-overview-item">
+              <span>Completion Rate</span>
+              <strong style={{ color: ITEM_COLORS.project.color }}>
+                {completionPercentage}%
+              </strong>
+            </div>
+          </section>
+
+          {/* Color Legend */}
+          <section className="dashboard-section">
+            <div className="section-header">
+              <div>
+                <h2>Color Guide</h2>
+                <p>CALANDER item colors</p>
+              </div>
+            </div>
+
+            {Object.entries(ITEM_COLORS).map(([type, item]) => (
+              <div
+                key={type}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "10px",
+                  padding: "7px 0",
+                }}
+              >
+                <span
+                  style={{
+                    width: "10px",
+                    height: "10px",
+                    borderRadius: "50%",
+                    backgroundColor: item.color,
+                    flexShrink: 0,
+                  }}
+                />
+                <span style={{ fontSize: "0.9rem" }}>{item.name}</span>
+              </div>
+            ))}
+          </section>
+        </div>
+      </div>
     </div>
   );
 }
