@@ -14,7 +14,10 @@ import {
   Lock,
   Clock,
   Monitor,
+  Database,
 } from "lucide-react";
+
+import DataBackup from "../components/DataBackup";
 
 const STORAGE_KEY = "calander_settings";
 
@@ -79,6 +82,7 @@ function Settings({ onThemeChange }) {
     { id: "notifications", label: "Notifications", Icon: Bell },
     { id: "preferences", label: "Preferences", Icon: Globe },
     { id: "security", label: "Security", Icon: Shield },
+    { id: "backup", label: "Data Backup", Icon: Database },
   ];
 
   const updateProfile = (field, value) => {
@@ -381,7 +385,11 @@ function Settings({ onThemeChange }) {
           </div>
         </div>
 
-        <button className="secondary-button" type="button" disabled>
+        <button
+          className="secondary-button"
+          type="button"
+          disabled
+        >
           Coming Soon
         </button>
       </div>
@@ -395,7 +403,11 @@ function Settings({ onThemeChange }) {
           </div>
         </div>
 
-        <button className="secondary-button" type="button" disabled>
+        <button
+          className="secondary-button"
+          type="button"
+          disabled
+        >
           Coming Soon
         </button>
       </div>
@@ -406,14 +418,22 @@ function Settings({ onThemeChange }) {
     switch (activeTab) {
       case "profile":
         return renderProfile();
+
       case "appearance":
         return renderAppearance();
+
       case "notifications":
         return renderNotifications();
+
       case "preferences":
         return renderPreferences();
+
       case "security":
         return renderSecurity();
+
+      case "backup":
+        return <DataBackup />;
+
       default:
         return renderProfile();
     }
@@ -459,18 +479,20 @@ function Settings({ onThemeChange }) {
         <form className="settings-content" onSubmit={saveSettings}>
           {renderActivePanel()}
 
-          <div className="settings-footer">
-            <button type="submit" className="primary-button">
-              <Save size={17} />
-              Save Changes
-            </button>
+          {activeTab !== "backup" && (
+            <div className="settings-footer">
+              <button type="submit" className="primary-button">
+                <Save size={17} />
+                Save Changes
+              </button>
 
-            {message && (
-              <span className="settings-message" role="status">
-                {message}
-              </span>
-            )}
-          </div>
+              {message && (
+                <span className="settings-message" role="status">
+                  {message}
+                </span>
+              )}
+            </div>
+          )}
         </form>
       </div>
     </div>
