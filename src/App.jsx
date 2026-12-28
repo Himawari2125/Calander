@@ -1,10 +1,6 @@
 
 import { useEffect, useState } from "react";
 
-// Authentication
-import { supabase } from "./lib/supabase";
-import Auth from "./pages/Auth";
-
 // Components
 import Navbar from "./components/Navbar";
 import Sidebar from "./components/Sidebar";
@@ -49,10 +45,6 @@ function getSystemTheme() {
 }
 
 function App() {
-  // Authentication state
-  const [session, setSession] = useState(null);
-  const [authLoading, setAuthLoading] = useState(true);
-
   const [activePage, setActivePage] = useState("dashboard");
   const [isMobileOpen, setIsMobileOpen] = useState(false);
 
@@ -60,40 +52,6 @@ function App() {
   const [systemDark, setSystemDark] = useState(getSystemTheme);
 
   const [taskCreateRequest, setTaskCreateRequest] = useState(0);
-
-  // Check login status and listen for authentication changes.
-  useEffect(() => {
-    let isMounted = true;
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, newSession) => {
-      if (isMounted) {
-        setSession(newSession);
-        setAuthLoading(false);
-      }
-    });
-
-    const checkSession = async () => {
-      const { data, error } = await supabase.auth.getSession();
-
-      if (!isMounted) return;
-
-      if (error) {
-        console.error("Unable to check login session:", error);
-      }
-
-      setSession(data?.session ?? null);
-      setAuthLoading(false);
-    };
-
-    checkSession();
-
-    return () => {
-      isMounted = false;
-      subscription.unsubscribe();
-    };
-  }, []);
 
   // Detect operating system theme changes.
   useEffect(() => {
@@ -110,10 +68,7 @@ function App() {
     mediaQuery.addEventListener("change", handleSystemThemeChange);
 
     return () => {
-      mediaQuery.removeEventListener(
-        "change",
-        handleSystemThemeChange
-      );
+      mediaQuery.removeEventListener("change", handleSystemThemeChange);
     };
   }, []);
 
@@ -132,7 +87,6 @@ function App() {
 
   const handleThemeChange = (newTheme) => {
     if (!VALID_THEMES.includes(newTheme)) return;
-
     setThemePreference(newTheme);
   };
 
@@ -200,30 +154,7 @@ function App() {
     }
   };
 
-  // Wait until Supabase checks the saved session.
-  if (authLoading) {
-    return (
-      <div
-        style={{
-          minHeight: "100vh",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          background: "var(--background, #f5f6fa)",
-          color: "var(--text-primary, #222)",
-        }}
-      >
-        Loading CALANDER...
-      </div>
-    );
-  }
-
-  // Show authentication screen when logged out.
-  if (!session) {
-    return <Auth />;
-  }
-
-  // Show the existing application after login.
+  // Main application.
   return (
     <div className="app-layout">
       <Sidebar
