@@ -15,6 +15,44 @@ import {
   FolderKanban,
 } from "lucide-react";
 
+const SEARCH_MODULES = [
+  {
+    key: "calander_tasks",
+    page: "tasks",
+    type: "Task",
+    titleKey: "title",
+    descriptionKey: "description",
+  },
+  {
+    key: "calander_projects",
+    page: "projects",
+    type: "Project",
+    titleKey: "name",
+    descriptionKey: "description",
+  },
+  {
+    key: "calander_goals",
+    page: "goals",
+    type: "Goal",
+    titleKey: "title",
+    descriptionKey: "description",
+  },
+  {
+    key: "calander_notes",
+    page: "notes",
+    type: "Note",
+    titleKey: "title",
+    descriptionKey: "content",
+  },
+  {
+    key: "calander_events",
+    page: "calendar",
+    type: "Event",
+    titleKey: "title",
+    descriptionKey: "description",
+  },
+];
+
 function Navbar({
   setActivePage,
   onMenuClick,
@@ -38,37 +76,6 @@ function Navbar({
   const profileRef = useRef(null);
 
   const searchModules = useCallback((queryText) => {
-    const modules = [
-      {
-        key: "calander_tasks",
-        page: "tasks",
-        type: "Task",
-        titleKey: "title",
-        descriptionKey: "description",
-      },
-      {
-        key: "calander_projects",
-        page: "projects",
-        type: "Project",
-        titleKey: "name",
-        descriptionKey: "description",
-      },
-      {
-        key: "calander_goals",
-        page: "goals",
-        type: "Goal",
-        titleKey: "title",
-        descriptionKey: "description",
-      },
-      {
-        key: "calander_notes",
-        page: "notes",
-        type: "Note",
-        titleKey: "title",
-        descriptionKey: "content",
-      },
-    ];
-
     const query = queryText.trim().toLowerCase();
 
     if (!query) {
@@ -78,24 +85,25 @@ function Navbar({
 
     const found = [];
 
-    modules.forEach((module) => {
+    SEARCH_MODULES.forEach((module) => {
       try {
         const saved = localStorage.getItem(module.key);
         const items = saved ? JSON.parse(saved) : [];
 
         if (!Array.isArray(items)) return;
 
-        items.forEach((item) => {
+        items.forEach((item, index) => {
+          if (!item || typeof item !== "object") return;
+
           const title = String(item[module.titleKey] || "");
-          const description = String(
-            item[module.descriptionKey] || ""
-          );
+          const description = String(item[module.descriptionKey] || "");
 
           if (
             title.toLowerCase().includes(query) ||
             description.toLowerCase().includes(query)
           ) {
             found.push({
+              id: item.id || `${module.key}-${index}`,
               title: title || "Untitled",
               description,
               type: module.type,
@@ -104,10 +112,7 @@ function Navbar({
           }
         });
       } catch (error) {
-        console.error(
-          `Could not search ${module.type} data:`,
-          error
-        );
+        console.error(`Could not search ${module.type} data:`, error);
       }
     });
 
@@ -126,10 +131,7 @@ function Navbar({
       ) {
         event.preventDefault();
 
-        document
-          .getElementById("calander-global-search")
-          ?.focus();
-
+        document.getElementById("calander-global-search")?.focus();
         setShowResults(true);
       }
 
@@ -255,6 +257,18 @@ function Navbar({
     }
   };
 
+  const getResultIcon = (type) => {
+    const icons = {
+      Task: CheckSquare,
+      Project: FolderKanban,
+      Goal: Target,
+      Note: StickyNote,
+      Event: Clock,
+    };
+
+    return icons[type] || Search;
+  };
+
   return (
     <nav className="navbar">
       <button
@@ -277,7 +291,7 @@ function Navbar({
           <input
             id="calander-global-search"
             type="text"
-            placeholder="Search tasks, goals, projects, notes..."
+            placeholder="Search tasks, events, goals, projects, notes..."
             value={search}
             onChange={(event) => {
               setSearch(event.target.value);
@@ -290,6 +304,8 @@ function Navbar({
             aria-label="Search CALANDER"
             aria-expanded={showResults}
             aria-controls="calander-search-results"
+            aria-autocomplete="list"
+            role="combobox"
           />
 
           <span className="search-shortcut">Ctrl K</span>
@@ -314,6 +330,8 @@ function Navbar({
           <div
             className="global-search-results"
             id="calander-search-results"
+            role="listbox"
+            aria-label="Search results"
           >
             {results.length > 0 ? (
               <>
@@ -321,31 +339,34 @@ function Navbar({
                   Search results ({results.length})
                 </div>
 
-                {results.map((result, index) => (
-                  <button
-                    type="button"
-                    className="search-result-item"
-                    key={`${result.type}-${index}`}
-                    onClick={() => selectResult(result)}
-                  >
-                    <div className="search-result-icon">
-                      {result.type === "Task" && <CheckSquare size={18} />}
-                      {result.type === "Project" && <FolderKanban size={18} />}
-                      {result.type === "Goal" && <Target size={18} />}
-                      {result.type === "Note" && <StickyNote size={18} />}
-                    </div>
+                {results.map((result) => {
+                  const Icon = getResultIcon(result.type);
 
-                    <div className="search-result-text">
-                      <strong>{result.title}</strong>
-                      <span>
-                        {result.type}
-                        {result.description
-                          ? ` · ${result.description}`
-                          : ""}
-                      </span>
-                    </div>
-                  </button>
-                ))}
+                  return (
+                    <button
+                      type="button"
+                      className="search-result-item"
+                      key={`${result.type}-${result.id}`}
+                      role="option"
+                      aria-selected="false"
+                      onClick={() => selectResult(result)}
+                    >
+                      <div className="search-result-icon">
+                        <Icon size={18} />
+                      </div>
+
+                      <div className="search-result-text">
+                        <strong>{result.title}</strong>
+                        <span>
+                          {result.type}
+                          {result.description
+                            ? ` · ${result.description}`
+                            : ""}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
               </>
             ) : (
               <div className="search-no-results">
@@ -367,6 +388,7 @@ function Navbar({
             className="add-button"
             type="button"
             aria-expanded={showNewMenu}
+            aria-haspopup="true"
             onClick={() => toggleMenu("new")}
           >
             {showNewMenu ? <X size={18} /> : <Plus size={18} />}
@@ -404,6 +426,7 @@ function Navbar({
             type="button"
             aria-label="Notifications"
             aria-expanded={showNotifications}
+            aria-haspopup="true"
             onClick={() => toggleMenu("notifications")}
           >
             <Bell size={20} />
@@ -427,6 +450,7 @@ function Navbar({
             type="button"
             aria-label="User profile"
             aria-expanded={showProfile}
+            aria-haspopup="true"
             onClick={() => toggleMenu("profile")}
           >
             <UserCircle size={23} />
@@ -446,7 +470,7 @@ function Navbar({
 
               <button
                 type="button"
-                onClick={() => setShowProfile(false)}
+                onClick={closeMenus}
               >
                 <X size={17} />
                 Close menu

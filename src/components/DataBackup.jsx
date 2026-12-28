@@ -11,6 +11,7 @@ import {
 
 const BACKUP_META_KEY = "calander_backup_last_export";
 const BACKUP_PREFIX = "calander_";
+const MAX_BACKUP_SIZE = 25 * 1024 * 1024;
 
 function getBackupData() {
   const data = {};
@@ -55,11 +56,18 @@ function downloadBackup(data, filename = null) {
   link.click();
   link.remove();
 
-  URL.revokeObjectURL(url);
+  // Give the browser time to start the download.
+  window.setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 1000);
 }
 
 function validateBackup(backup) {
-  if (!backup || typeof backup !== "object") {
+  if (
+    !backup ||
+    typeof backup !== "object" ||
+    Array.isArray(backup)
+  ) {
     throw new Error("Invalid backup file.");
   }
 
@@ -81,6 +89,7 @@ function validateBackup(backup) {
 
   for (const [key, value] of Object.entries(backup.data)) {
     if (
+      typeof key !== "string" ||
       !key.startsWith(BACKUP_PREFIX) ||
       key === BACKUP_META_KEY ||
       typeof value !== "string"
@@ -127,8 +136,12 @@ function DataBackup() {
 
       const timestamp = new Date().toISOString();
 
-      localStorage.setItem(BACKUP_META_KEY, timestamp);
-      setLastBackup(timestamp);
+      try {
+        localStorage.setItem(BACKUP_META_KEY, timestamp);
+        setLastBackup(timestamp);
+      } catch (error) {
+        console.warn("Could not save backup timestamp:", error);
+      }
 
       showMessage("Your CALANDER backup was downloaded successfully.");
     } catch (error) {
@@ -156,6 +169,10 @@ function DataBackup() {
         throw new Error("Please select a valid JSON backup file.");
       }
 
+      if (file.size > MAX_BACKUP_SIZE) {
+        throw new Error("Backup file is too large. Maximum size is 25 MB.");
+      }
+
       const fileText = await file.text();
       const backup = JSON.parse(fileText);
       const importedData = validateBackup(backup);
@@ -166,12 +183,13 @@ function DataBackup() {
       );
 
       if (!confirmed) {
-        showMessage("Restore cancelled.", "error");
+        showMessage("Restore cancelled.");
         return;
       }
 
       const currentData = getBackupData();
 
+      // Download a safety backup before changing anything.
       if (Object.keys(currentData).length > 0) {
         downloadBackup(
           currentData,
@@ -181,25 +199,41 @@ function DataBackup() {
         );
       }
 
-      // Remove existing CALANDER data that is not in the imported backup.
-      const existingKeys = Object.keys(getBackupData());
+      try {
+        // Remove existing CALANDER data not present in the backup.
+        Object.keys(currentData).forEach((key) => {
+          if (!Object.prototype.hasOwnProperty.call(importedData, key)) {
+            localStorage.removeItem(key);
+          }
+        });
 
-      existingKeys.forEach((key) => {
-        if (!Object.prototype.hasOwnProperty.call(importedData, key)) {
-          localStorage.removeItem(key);
+        // Restore imported data.
+        Object.entries(importedData).forEach(([key, value]) => {
+          localStorage.setItem(key, value);
+        });
+      } catch (restoreError) {
+        // Attempt to roll back to the previous data.
+        try {
+          Object.keys(getBackupData()).forEach((key) => {
+            localStorage.removeItem(key);
+          });
+
+          Object.entries(currentData).forEach(([key, value]) => {
+            localStorage.setItem(key, value);
+          });
+        } catch (rollbackError) {
+          console.error("Backup rollback failed:", rollbackError);
         }
-      });
 
-      // Restore the imported data.
-      Object.entries(importedData).forEach(([key, value]) => {
-        localStorage.setItem(key, value);
-      });
+        throw restoreError;
+      }
 
       showMessage(
         "Backup restored successfully. Reload CALANDER to apply the restored data."
       );
     } catch (error) {
       console.error("Backup restore failed:", error);
+
       showMessage(
         error.message || "Unable to restore backup.",
         "error"
@@ -213,12 +247,13 @@ function DataBackup() {
   };
 
   const formattedLastBackup = lastBackup
-    ? new Date(lastBackup).toLocaleString()
+    ? new Date(lastBackup).toLocaleString("en-IN")
     : "No backup created yet";
 
   return (
     <div className="settings-panel">
       <h2>Data Backup & Restore</h2>
+
       <p>
         Protect your CALANDER tasks, notes, calendar, projects, goals,
         and other saved application data.
@@ -227,6 +262,7 @@ function DataBackup() {
       <div className="settings-option">
         <div className="settings-option-info">
           <FileJson size={24} />
+
           <div>
             <h3>Export Backup</h3>
             <p>
@@ -250,6 +286,7 @@ function DataBackup() {
       <div className="settings-option">
         <div className="settings-option-info">
           <Upload size={24} />
+
           <div>
             <h3>Restore Backup</h3>
             <p>
@@ -281,6 +318,7 @@ function DataBackup() {
       <div className="settings-option">
         <div className="settings-option-info">
           <ShieldCheck size={24} />
+
           <div>
             <h3>Last Backup</h3>
             <p>{formattedLastBackup}</p>
@@ -291,6 +329,7 @@ function DataBackup() {
       <div className="settings-option">
         <div className="settings-option-info">
           <AlertTriangle size={22} />
+
           <div>
             <h3>Important Information</h3>
             <p>
@@ -306,6 +345,7 @@ function DataBackup() {
         <div
           className="settings-message"
           role="status"
+          aria-live="polite"
           style={{
             display: "flex",
             alignItems: "center",
@@ -318,6 +358,7 @@ function DataBackup() {
           ) : (
             <AlertTriangle size={18} />
           )}
+
           {message}
         </div>
       )}
@@ -327,6 +368,7 @@ function DataBackup() {
         className="primary-button"
         style={{ marginTop: "16px" }}
         onClick={() => window.location.reload()}
+        disabled={isProcessing}
       >
         Reload CALANDER
       </button>

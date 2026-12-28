@@ -1,5 +1,5 @@
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   GraduationCap,
@@ -13,8 +13,10 @@ import {
   X,
   ChevronDown,
 } from "lucide-react";
+import { ITEM_COLORS } from "../utils/itemColors";
 
 const STORAGE_KEY = "calander_academics";
+const ACADEMIC_COLOR = ITEM_COLORS.academic;
 
 const assessmentTypes = [
   "MST",
@@ -25,10 +27,7 @@ const assessmentTypes = [
   "Other",
 ];
 
-const emptySubject = {
-  name: "",
-  code: "",
-};
+const emptySubject = { name: "", code: "" };
 
 const emptyAssessment = {
   title: "",
@@ -38,46 +37,99 @@ const emptyAssessment = {
   date: "",
 };
 
+function createId() {
+  return globalThis.crypto?.randomUUID?.() ||
+    `academic-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function isValidDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+
+  return (
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day
+  );
+}
+
+function getTodayString() {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+function formatDate(value) {
+  if (!isValidDate(value)) return "Date not set";
+
+  const [year, month, day] = value.split("-").map(Number);
+
+  return new Date(year, month - 1, day).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
+function sanitizeAssessment(assessment) {
+  if (!assessment || typeof assessment !== "object") return null;
+
+  const marks = Number(assessment.marks);
+  const total = Number(assessment.total);
+
+  if (
+    !Number.isFinite(marks) ||
+    !Number.isFinite(total) ||
+    marks < 0 ||
+    total <= 0 ||
+    marks > total
+  ) {
+    return null;
+  }
+
+  return {
+    id: assessment.id || createId(),
+    title: String(assessment.title || "Untitled Assessment"),
+    type: assessmentTypes.includes(assessment.type)
+      ? assessment.type
+      : "Other",
+    marks,
+    total,
+    date: isValidDate(assessment.date) ? assessment.date : "",
+  };
+}
+
 function loadSubjects() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-
     if (!saved) return [];
 
     const parsed = JSON.parse(saved);
-
     if (!Array.isArray(parsed)) return [];
 
     return parsed
       .filter((subject) => subject && typeof subject === "object")
       .map((subject) => ({
-        id: subject.id || crypto.randomUUID(),
+        id: subject.id || createId(),
         name: String(subject.name || ""),
         code: String(subject.code || ""),
         assessments: Array.isArray(subject.assessments)
           ? subject.assessments
+              .map(sanitizeAssessment)
+              .filter(Boolean)
           : [],
       }));
   } catch (error) {
     console.error("Unable to load academic records:", error);
     return [];
   }
-}
-
-function formatDate(date) {
-  if (!date) return "Date not set";
-
-  const parsedDate = new Date(`${date}T00:00:00`);
-
-  if (Number.isNaN(parsedDate.getTime())) {
-    return "Date not set";
-  }
-
-  return parsedDate.toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
 }
 
 function Academic() {
@@ -97,6 +149,8 @@ function Academic() {
 
   const [expandedSubject, setExpandedSubject] = useState(null);
 
+  const modalRef = useRef(null);
+  const previousFocusRef = useRef(null);
   const isModalOpen = showSubjectModal || showAssessmentModal;
 
   // Save academic records.
@@ -108,29 +162,63 @@ function Academic() {
     }
   }, [subjects]);
 
-  // Prevent background scrolling and close popup with Escape.
+  // Modal keyboard and focus management.
   useEffect(() => {
     if (!isModalOpen) return undefined;
 
     const previousOverflow = document.body.style.overflow;
-
     document.body.style.overflow = "hidden";
 
-    const handleEscape = (event) => {
+    const focusTimer = window.setTimeout(() => {
+      const firstInput = modalRef.current?.querySelector(
+        "input:not([disabled]), select:not([disabled]), button:not([disabled])"
+      );
+      firstInput?.focus();
+    }, 0);
+
+    const handleKeyDown = (event) => {
       if (event.key === "Escape") {
         closeAllModals();
+        return;
+      }
+
+      if (event.key !== "Tab") return;
+
+      const focusable = modalRef.current?.querySelectorAll(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+
+      if (!focusable?.length) return;
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
       }
     };
 
-    window.addEventListener("keydown", handleEscape);
+    window.addEventListener("keydown", handleKeyDown);
 
     return () => {
+      window.clearTimeout(focusTimer);
       document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", handleEscape);
+      window.removeEventListener("keydown", handleKeyDown);
     };
   }, [isModalOpen]);
 
-  // Close all popup forms.
+  // Restore focus after closing a modal.
+  useEffect(() => {
+    if (isModalOpen) return;
+
+    previousFocusRef.current?.focus?.();
+    previousFocusRef.current = null;
+  }, [isModalOpen]);
+
   const closeAllModals = () => {
     setShowSubjectModal(false);
     setShowAssessmentModal(false);
@@ -141,7 +229,6 @@ function Academic() {
     setAssessmentForm({ ...emptyAssessment });
   };
 
-  // Assessment calculations.
   const allAssessments = useMemo(
     () =>
       subjects.flatMap((subject) =>
@@ -159,12 +246,12 @@ function Academic() {
   const totalAssessments = allAssessments.length;
 
   const totalMarksObtained = allAssessments.reduce(
-    (sum, assessment) => sum + Number(assessment.marks || 0),
+    (sum, assessment) => sum + assessment.marks,
     0
   );
 
   const totalMaximumMarks = allAssessments.reduce(
-    (sum, assessment) => sum + Number(assessment.total || 0),
+    (sum, assessment) => sum + assessment.total,
     0
   );
 
@@ -174,38 +261,32 @@ function Academic() {
       : 0;
 
   const upcomingAssessments = useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = getTodayString();
 
     return allAssessments
-      .filter((assessment) => {
-        if (!assessment.date) return false;
-
-        const assessmentDate = new Date(`${assessment.date}T00:00:00`);
-
-        return (
-          !Number.isNaN(assessmentDate.getTime()) &&
-          assessmentDate >= today
-        );
-      })
+      .filter(
+        (assessment) =>
+          isValidDate(assessment.date) && assessment.date >= today
+      )
       .sort((a, b) => a.date.localeCompare(b.date));
   }, [allAssessments]);
 
   // SUBJECT FUNCTIONS
 
-  const openAddSubject = () => {
+  const openAddSubject = (event) => {
+    previousFocusRef.current = event?.currentTarget || document.activeElement;
     setSubjectForm({ ...emptySubject });
     setEditingSubjectId(null);
     setShowAssessmentModal(false);
     setShowSubjectModal(true);
   };
 
-  const openEditSubject = (subject) => {
+  const openEditSubject = (subject, event) => {
+    previousFocusRef.current = event?.currentTarget || document.activeElement;
     setSubjectForm({
       name: subject.name,
       code: subject.code,
     });
-
     setEditingSubjectId(subject.id);
     setShowAssessmentModal(false);
     setShowSubjectModal(true);
@@ -248,7 +329,7 @@ function Academic() {
       setSubjects((previous) => [
         ...previous,
         {
-          id: crypto.randomUUID(),
+          id: createId(),
           name,
           code,
           assessments: [],
@@ -277,7 +358,8 @@ function Academic() {
 
   // ASSESSMENT FUNCTIONS
 
-  const openAddAssessment = (subjectId) => {
+  const openAddAssessment = (subjectId, event) => {
+    previousFocusRef.current = event?.currentTarget || document.activeElement;
     setSelectedSubjectId(subjectId);
     setAssessmentForm({ ...emptyAssessment });
     setEditingAssessmentId(null);
@@ -285,7 +367,8 @@ function Academic() {
     setShowAssessmentModal(true);
   };
 
-  const openEditAssessment = (subjectId, assessment) => {
+  const openEditAssessment = (subjectId, assessment, event) => {
+    previousFocusRef.current = event?.currentTarget || document.activeElement;
     setSelectedSubjectId(subjectId);
     setEditingAssessmentId(assessment.id);
 
@@ -317,6 +400,8 @@ function Academic() {
 
     if (
       !title ||
+      assessmentForm.marks === "" ||
+      assessmentForm.total === "" ||
       !Number.isFinite(marks) ||
       !Number.isFinite(total) ||
       total <= 0 ||
@@ -329,10 +414,20 @@ function Academic() {
       return;
     }
 
+    if (
+      assessmentForm.date &&
+      !isValidDate(assessmentForm.date)
+    ) {
+      window.alert("Please enter a valid assessment date.");
+      return;
+    }
+
     const newAssessment = {
-      id: editingAssessmentId || crypto.randomUUID(),
+      id: editingAssessmentId || createId(),
       title,
-      type: assessmentForm.type,
+      type: assessmentTypes.includes(assessmentForm.type)
+        ? assessmentForm.type
+        : "Other",
       marks,
       total,
       date: assessmentForm.date,
@@ -379,18 +474,16 @@ function Academic() {
     );
   };
 
-  // Reusable subject form.
   const subjectModal = showSubjectModal && (
     <div
       className="academic-modal-overlay"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) {
-          closeSubjectModal();
-        }
+        if (event.target === event.currentTarget) closeSubjectModal();
       }}
     >
       <div
         className="academic-dialog"
+        ref={modalRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="subject-modal-title"
@@ -425,7 +518,6 @@ function Academic() {
                 }))
               }
               required
-              autoFocus
             />
           </div>
 
@@ -464,18 +556,16 @@ function Academic() {
     </div>
   );
 
-  // Reusable assessment form.
   const assessmentModal = showAssessmentModal && (
     <div
       className="academic-modal-overlay"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) {
-          closeAssessmentModal();
-        }
+        if (event.target === event.currentTarget) closeAssessmentModal();
       }}
     >
       <div
         className="academic-dialog"
+        ref={modalRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="assessment-modal-title"
@@ -510,7 +600,6 @@ function Academic() {
                 }))
               }
               required
-              autoFocus
             />
           </div>
 
@@ -630,7 +719,13 @@ function Academic() {
 
         <div className="academic-stats">
           <div className="stat-card">
-            <div className="stat-icon blue">
+            <div
+              className="stat-icon"
+              style={{
+                color: ACADEMIC_COLOR.color,
+                backgroundColor: ACADEMIC_COLOR.background,
+              }}
+            >
               <BookOpen size={22} />
             </div>
             <div>
@@ -640,7 +735,13 @@ function Academic() {
           </div>
 
           <div className="stat-card">
-            <div className="stat-icon green">
+            <div
+              className="stat-icon"
+              style={{
+                color: ACADEMIC_COLOR.color,
+                backgroundColor: ACADEMIC_COLOR.background,
+              }}
+            >
               <TrendingUp size={22} />
             </div>
             <div>
@@ -650,7 +751,13 @@ function Academic() {
           </div>
 
           <div className="stat-card">
-            <div className="stat-icon purple">
+            <div
+              className="stat-icon"
+              style={{
+                color: ACADEMIC_COLOR.color,
+                backgroundColor: ACADEMIC_COLOR.background,
+              }}
+            >
               <ClipboardList size={22} />
             </div>
             <div>
@@ -660,7 +767,13 @@ function Academic() {
           </div>
 
           <div className="stat-card">
-            <div className="stat-icon orange">
+            <div
+              className="stat-icon"
+              style={{
+                color: ACADEMIC_COLOR.color,
+                backgroundColor: ACADEMIC_COLOR.background,
+              }}
+            >
               <Award size={22} />
             </div>
             <div>
@@ -701,12 +814,12 @@ function Academic() {
                 const assessments = subject.assessments;
 
                 const obtained = assessments.reduce(
-                  (sum, item) => sum + Number(item.marks || 0),
+                  (sum, item) => sum + item.marks,
                   0
                 );
 
                 const maximum = assessments.reduce(
-                  (sum, item) => sum + Number(item.total || 0),
+                  (sum, item) => sum + item.total,
                   0
                 );
 
@@ -718,7 +831,13 @@ function Academic() {
                 return (
                   <div className="subject-card" key={subject.id}>
                     <div className="subject-card-header">
-                      <div className="subject-icon blue">
+                      <div
+                        className="subject-icon"
+                        style={{
+                          color: ACADEMIC_COLOR.color,
+                          backgroundColor: ACADEMIC_COLOR.background,
+                        }}
+                      >
                         <GraduationCap size={22} />
                       </div>
                       <span className="subject-code">{subject.code}</span>
@@ -735,9 +854,10 @@ function Academic() {
 
                     <div className="progress-bar">
                       <div
-                        className="progress-fill blue"
+                        className="progress-fill"
                         style={{
                           width: `${Math.min(100, percentage)}%`,
+                          backgroundColor: ACADEMIC_COLOR.color,
                         }}
                       />
                     </div>
@@ -757,6 +877,7 @@ function Academic() {
                             isExpanded ? null : subject.id
                           )
                         }
+                        aria-expanded={isExpanded}
                       >
                         {isExpanded ? "Hide Details" : "View Details"}
                         <ChevronDown
@@ -772,7 +893,7 @@ function Academic() {
                       <button
                         type="button"
                         className="icon-button"
-                        onClick={() => openEditSubject(subject)}
+                        onClick={(event) => openEditSubject(subject, event)}
                         aria-label={`Edit ${subject.name}`}
                       >
                         <Pencil size={16} />
@@ -795,7 +916,9 @@ function Academic() {
                           <button
                             type="button"
                             className="text-button"
-                            onClick={() => openAddAssessment(subject.id)}
+                            onClick={(event) =>
+                              openAddAssessment(subject.id, event)
+                            }
                           >
                             <Plus size={15} />
                             Add
@@ -828,13 +951,14 @@ function Academic() {
                                 <button
                                   type="button"
                                   className="icon-button"
-                                  onClick={() =>
+                                  onClick={(event) =>
                                     openEditAssessment(
                                       subject.id,
-                                      assessment
+                                      assessment,
+                                      event
                                     )
                                   }
-                                  aria-label="Edit assessment"
+                                  aria-label={`Edit ${assessment.title}`}
                                 >
                                   <Pencil size={14} />
                                 </button>
@@ -848,7 +972,7 @@ function Academic() {
                                       assessment.id
                                     )
                                   }
-                                  aria-label="Delete assessment"
+                                  aria-label={`Delete ${assessment.title}`}
                                 >
                                   <Trash2 size={14} />
                                 </button>
@@ -888,7 +1012,13 @@ function Academic() {
                   className="exam-item"
                   key={`${assessment.subjectId}-${assessment.id}`}
                 >
-                  <div className="exam-icon">
+                  <div
+                    className="exam-icon"
+                    style={{
+                      color: ACADEMIC_COLOR.color,
+                      backgroundColor: ACADEMIC_COLOR.background,
+                    }}
+                  >
                     <ClipboardList size={20} />
                   </div>
 

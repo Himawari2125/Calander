@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 // Components
 import Navbar from "./components/Navbar";
@@ -50,10 +50,14 @@ function getSavedPreferences() {
 }
 
 function getSystemTheme() {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-color-scheme: dark)").matches
-  );
+  if (
+    typeof window === "undefined" ||
+    typeof window.matchMedia !== "function"
+  ) {
+    return false;
+  }
+
+  return window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
 function App() {
@@ -76,6 +80,8 @@ function App() {
 
   // Detect operating system theme changes.
   useEffect(() => {
+    if (typeof window.matchMedia !== "function") return undefined;
+
     const mediaQuery = window.matchMedia(
       "(prefers-color-scheme: dark)"
     );
@@ -86,10 +92,23 @@ function App() {
 
     setSystemDark(mediaQuery.matches);
 
-    mediaQuery.addEventListener("change", handleSystemThemeChange);
+    // Modern browser support.
+    if (typeof mediaQuery.addEventListener === "function") {
+      mediaQuery.addEventListener("change", handleSystemThemeChange);
+
+      return () => {
+        mediaQuery.removeEventListener(
+          "change",
+          handleSystemThemeChange
+        );
+      };
+    }
+
+    // Older browser support.
+    mediaQuery.addListener(handleSystemThemeChange);
 
     return () => {
-      mediaQuery.removeEventListener("change", handleSystemThemeChange);
+      mediaQuery.removeListener(handleSystemThemeChange);
     };
   }, []);
 
@@ -118,17 +137,19 @@ function App() {
     }
   }, [seasonPreference]);
 
-  const handleThemeChange = (newTheme) => {
+  const handleThemeChange = useCallback((newTheme) => {
     if (!VALID_THEMES.includes(newTheme)) return;
+
     setThemePreference(newTheme);
-  };
+  }, []);
 
-  const handleSeasonChange = (newSeason) => {
+  const handleSeasonChange = useCallback((newSeason) => {
     if (!VALID_SEASONS.includes(newSeason)) return;
-    setSeasonPreference(newSeason);
-  };
 
-  const handlePageChange = (page) => {
+    setSeasonPreference(newSeason);
+  }, []);
+
+  const handlePageChange = useCallback((page) => {
     setActivePage(page);
     setIsMobileOpen(false);
 
@@ -136,26 +157,27 @@ function App() {
       top: 0,
       behavior: "smooth",
     });
-  };
+  }, []);
 
-  const handleCreateTask = () => {
+  const handleCreateTask = useCallback(() => {
     setActivePage("tasks");
     setIsMobileOpen(false);
+
     setTaskCreateRequest((previous) => previous + 1);
 
     window.scrollTo({
       top: 0,
       behavior: "smooth",
     });
-  };
+  }, []);
 
-  const handleMobileMenuOpen = () => {
+  const handleMobileMenuOpen = useCallback(() => {
     setIsMobileOpen(true);
-  };
+  }, []);
 
-  const handleMobileMenuClose = () => {
+  const handleMobileMenuClose = useCallback(() => {
     setIsMobileOpen(false);
-  };
+  }, []);
 
   // Render the selected page.
   const renderPage = () => {

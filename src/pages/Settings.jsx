@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   User,
   Bell,
@@ -43,28 +43,113 @@ const defaultSettings = {
   },
 };
 
+const VALID_THEMES = ["light", "dark", "system"];
+const VALID_SEASONS = ["none", "january"];
+const VALID_LANGUAGES = ["English", "Hindi"];
+const VALID_TIMEZONES = [
+  "Asia/Kolkata",
+  "UTC",
+  "Europe/London",
+  "America/New_York",
+];
+const VALID_DATE_FORMATS = [
+  "DD/MM/YYYY",
+  "MM/DD/YYYY",
+  "YYYY-MM-DD",
+];
+
+const NOTIFICATION_KEYS = [
+  "email",
+  "push",
+  "taskReminders",
+  "eventReminders",
+  "weeklySummary",
+];
+
+function sanitizeSettings(parsed) {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return defaultSettings;
+  }
+
+  const profile =
+    parsed.profile &&
+    typeof parsed.profile === "object" &&
+    !Array.isArray(parsed.profile)
+      ? parsed.profile
+      : {};
+
+  const preferences =
+    parsed.preferences &&
+    typeof parsed.preferences === "object" &&
+    !Array.isArray(parsed.preferences)
+      ? parsed.preferences
+      : {};
+
+  const notifications =
+    parsed.notifications &&
+    typeof parsed.notifications === "object" &&
+    !Array.isArray(parsed.notifications)
+      ? parsed.notifications
+      : {};
+
+  return {
+    profile: {
+      name:
+        typeof profile.name === "string"
+          ? profile.name.slice(0, 100)
+          : defaultSettings.profile.name,
+      email:
+        typeof profile.email === "string"
+          ? profile.email.slice(0, 254)
+          : defaultSettings.profile.email,
+      bio:
+        typeof profile.bio === "string"
+          ? profile.bio.slice(0, 500)
+          : defaultSettings.profile.bio,
+    },
+
+    preferences: {
+      theme: VALID_THEMES.includes(preferences.theme)
+        ? preferences.theme
+        : defaultSettings.preferences.theme,
+
+      season: VALID_SEASONS.includes(preferences.season)
+        ? preferences.season
+        : defaultSettings.preferences.season,
+
+      language: VALID_LANGUAGES.includes(preferences.language)
+        ? preferences.language
+        : defaultSettings.preferences.language,
+
+      timezone: VALID_TIMEZONES.includes(preferences.timezone)
+        ? preferences.timezone
+        : defaultSettings.preferences.timezone,
+
+      dateFormat: VALID_DATE_FORMATS.includes(
+        preferences.dateFormat
+      )
+        ? preferences.dateFormat
+        : defaultSettings.preferences.dateFormat,
+    },
+
+    notifications: Object.fromEntries(
+      NOTIFICATION_KEYS.map((key) => [
+        key,
+        typeof notifications[key] === "boolean"
+          ? notifications[key]
+          : defaultSettings.notifications[key],
+      ])
+    ),
+  };
+}
+
 function loadSettings() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
 
     if (!saved) return defaultSettings;
 
-    const parsed = JSON.parse(saved);
-
-    return {
-      profile: {
-        ...defaultSettings.profile,
-        ...(parsed.profile || {}),
-      },
-      preferences: {
-        ...defaultSettings.preferences,
-        ...(parsed.preferences || {}),
-      },
-      notifications: {
-        ...defaultSettings.notifications,
-        ...(parsed.notifications || {}),
-      },
-    };
+    return sanitizeSettings(JSON.parse(saved));
   } catch (error) {
     console.error("Unable to load settings:", error);
     return defaultSettings;
@@ -87,7 +172,25 @@ function Settings({ onThemeChange, onSeasonChange }) {
     { id: "backup", label: "Data Backup", Icon: Database },
   ];
 
-  // Update profile information.
+  // Refresh settings when another browser tab changes them.
+  useEffect(() => {
+    const refreshSettings = () => {
+      const updated = loadSettings();
+
+      setSettings(updated);
+      onThemeChange?.(updated.preferences.theme);
+      onSeasonChange?.(updated.preferences.season);
+    };
+
+    window.addEventListener("storage", refreshSettings);
+    window.addEventListener("focus", refreshSettings);
+
+    return () => {
+      window.removeEventListener("storage", refreshSettings);
+      window.removeEventListener("focus", refreshSettings);
+    };
+  }, [onThemeChange, onSeasonChange]);
+
   const updateProfile = (field, value) => {
     setSettings((previous) => ({
       ...previous,
@@ -100,7 +203,6 @@ function Settings({ onThemeChange, onSeasonChange }) {
     setMessage("");
   };
 
-  // Update application preferences.
   const updatePreference = (field, value) => {
     setSettings((previous) => ({
       ...previous,
@@ -121,8 +223,9 @@ function Settings({ onThemeChange, onSeasonChange }) {
     setMessage("");
   };
 
-  // Update notification preferences.
   const updateNotification = (field) => {
+    if (!NOTIFICATION_KEYS.includes(field)) return;
+
     setSettings((previous) => ({
       ...previous,
       notifications: {
@@ -134,12 +237,16 @@ function Settings({ onThemeChange, onSeasonChange }) {
     setMessage("");
   };
 
-  // Save settings to localStorage.
-  const saveSettings = (event) => {
-    event.preventDefault();
-
+  const saveSettings = () => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+      const cleanSettings = sanitizeSettings(settings);
+
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(cleanSettings)
+      );
+
+      setSettings(cleanSettings);
       setMessage("Settings saved successfully!");
     } catch (error) {
       console.error("Unable to save settings:", error);
@@ -175,6 +282,7 @@ function Settings({ onThemeChange, onSeasonChange }) {
         <input
           id="profile-email"
           type="email"
+          maxLength={254}
           value={profile.email}
           onChange={(event) =>
             updateProfile("email", event.target.value)
@@ -252,7 +360,7 @@ function Settings({ onThemeChange, onSeasonChange }) {
           );
         })}
 
-        <div className="settings-divider"></div>
+        <div className="settings-divider" />
 
         <h2>Seasonal Appearance</h2>
         <p>Give CALANDER a seasonal look throughout the year.</p>
@@ -271,7 +379,7 @@ function Settings({ onThemeChange, onSeasonChange }) {
             type="radio"
             name="season"
             value="none"
-            checked={(preferences.season || "none") === "none"}
+            checked={preferences.season === "none"}
             onChange={() => updatePreference("season", "none")}
           />
         </label>
@@ -307,7 +415,7 @@ function Settings({ onThemeChange, onSeasonChange }) {
             </div>
           </div>
 
-          <span className="accent-preview"></span>
+          <span className="accent-preview" />
         </div>
       </div>
     );
@@ -319,31 +427,31 @@ function Settings({ onThemeChange, onSeasonChange }) {
       {
         id: "email",
         title: "Email Notifications",
-        description: "Receive important updates by email.",
+        description: "Email notification preference.",
         Icon: Mail,
       },
       {
         id: "push",
         title: "Push Notifications",
-        description: "Receive notifications in your browser.",
+        description: "Browser notification preference.",
         Icon: Smartphone,
       },
       {
         id: "taskReminders",
         title: "Task Reminders",
-        description: "Get reminders about upcoming tasks.",
+        description: "Preference for upcoming task reminders.",
         Icon: Clock,
       },
       {
         id: "eventReminders",
         title: "Event Reminders",
-        description: "Get reminders before scheduled events.",
+        description: "Preference for scheduled event reminders.",
         Icon: Bell,
       },
       {
         id: "weeklySummary",
         title: "Weekly Summary",
-        description: "Receive a weekly productivity overview.",
+        description: "Preference for a weekly productivity summary.",
         Icon: Globe,
       },
     ];
@@ -351,7 +459,7 @@ function Settings({ onThemeChange, onSeasonChange }) {
     return (
       <div className="settings-panel">
         <h2>Notifications</h2>
-        <p>Choose which notifications you want to receive.</p>
+        <p>Choose your notification preferences.</p>
 
         {notificationOptions.map((option) => {
           const Icon = option.Icon;
@@ -376,6 +484,11 @@ function Settings({ onThemeChange, onSeasonChange }) {
             </div>
           );
         })}
+
+        <p className="settings-note">
+          These are saved preferences. Actual email and browser
+          notification delivery is not connected yet.
+        </p>
       </div>
     );
   };
@@ -435,6 +548,12 @@ function Settings({ onThemeChange, onSeasonChange }) {
           <option value="YYYY-MM-DD">YYYY-MM-DD</option>
         </select>
       </div>
+
+      <p className="settings-note">
+        Language, timezone and date format are currently saved
+        preferences. They do not automatically change every date
+        display or translate the application.
+      </p>
     </div>
   );
 
@@ -442,7 +561,7 @@ function Settings({ onThemeChange, onSeasonChange }) {
   const renderSecurity = () => (
     <div className="settings-panel">
       <h2>Security</h2>
-      <p>Manage your account security.</p>
+      <p>Account security features are not connected yet.</p>
 
       <div className="settings-option">
         <div className="settings-option-info">
@@ -450,7 +569,7 @@ function Settings({ onThemeChange, onSeasonChange }) {
 
           <div>
             <h3>Password</h3>
-            <p>Change your account password.</p>
+            <p>Password management requires an account system.</p>
           </div>
         </div>
 
@@ -469,7 +588,7 @@ function Settings({ onThemeChange, onSeasonChange }) {
 
           <div>
             <h3>Two-Factor Authentication</h3>
-            <p>Add another layer of account security.</p>
+            <p>Additional account security is not available yet.</p>
           </div>
         </div>
 
@@ -522,16 +641,17 @@ function Settings({ onThemeChange, onSeasonChange }) {
       </div>
 
       <div className="settings-layout">
-        <aside className="settings-sidebar">
+        <aside className="settings-sidebar" aria-label="Settings sections">
           {tabs.map((tab) => {
             const Icon = tab.Icon;
+            const isActive = activeTab === tab.id;
 
             return (
               <button
                 type="button"
                 key={tab.id}
                 className={
-                  activeTab === tab.id
+                  isActive
                     ? "settings-tab active"
                     : "settings-tab"
                 }
@@ -539,6 +659,7 @@ function Settings({ onThemeChange, onSeasonChange }) {
                   setActiveTab(tab.id);
                   setMessage("");
                 }}
+                aria-pressed={isActive}
               >
                 <Icon size={19} />
                 {tab.label}
@@ -547,24 +668,32 @@ function Settings({ onThemeChange, onSeasonChange }) {
           })}
         </aside>
 
-        <form className="settings-content" onSubmit={saveSettings}>
+        <div className="settings-content">
           {renderActivePanel()}
 
           {activeTab !== "backup" && (
             <div className="settings-footer">
-              <button type="submit" className="primary-button">
+              <button
+                type="button"
+                className="primary-button"
+                onClick={saveSettings}
+              >
                 <Save size={17} />
                 Save Changes
               </button>
 
               {message && (
-                <span className="settings-message" role="status">
+                <span
+                  className="settings-message"
+                  role="status"
+                  aria-live="polite"
+                >
                   {message}
                 </span>
               )}
             </div>
           )}
-        </form>
+        </div>
       </div>
     </div>
   );

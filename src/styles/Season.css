@@ -1,65 +1,73 @@
 
 /* ========================================
    CALANDER — SEASONAL THEMES
-   January: Winter Theme
+   NEW YEAR 2027 — CELEBRATION THEME
 ======================================== */
 
 /* ----------------------------------------
-   JANUARY — LIGHT MODE
+   NEW YEAR — LIGHT MODE
 ---------------------------------------- */
 
 html[data-season="january"] {
   color-scheme: light;
 
-  --primary: #318bc5;
-  --primary-dark: #216b9e;
-  --primary-light: #e2f3ff;
+  --primary: #8b5cf6;
+  --primary-dark: #6d3fd1;
+  --primary-light: #f0eaff;
 
-  --background: #f1f8fd;
+  --background: #f8f6ff;
   --surface: #ffffff;
-  --surface-secondary: #eaf4fa;
-  --surface-hover: #e4f1f9;
+  --surface-secondary: #f1edff;
+  --surface-hover: #eae3ff;
 
-  --text-primary: #18364d;
-  --text-secondary: #648096;
-  --text-muted: #8da7b9;
+  --text-primary: #292044;
+  --text-secondary: #756b91;
+  --text-muted: #a49ab8;
 
-  --border: #d6e7f2;
+  --border: #e5def5;
 
   --success: #269b7b;
-  --warning: #d89b45;
+  --warning: #d69b36;
   --danger: #d66b7c;
 
-  --shadow: 0 5px 20px rgba(52, 112, 151, 0.08);
+  --shadow: 0 5px 24px rgba(91, 60, 155, 0.09);
+
+  --newyear-gold: #d6a84b;
+  --newyear-gold-light: #fff4d6;
+  --newyear-purple: #8b5cf6;
 }
 
 /* ----------------------------------------
-   JANUARY — DARK MODE
+   NEW YEAR — DARK MODE
 ---------------------------------------- */
 
 html[data-season="january"][data-theme="dark"] {
   color-scheme: dark;
 
-  --primary: #78bce9;
-  --primary-dark: #9acff2;
-  --primary-light: #24445c;
+  --primary: #b99aff;
+  --primary-dark: #d0baff;
+  --primary-light: #392b59;
 
-  --background: #101e2c;
-  --surface: #192d3e;
-  --surface-secondary: #20374b;
-  --surface-hover: #29445a;
+  --background: #100d20;
+  --surface: #1b1730;
+  --surface-secondary: #25203e;
+  --surface-hover: #30284d;
 
-  --text-primary: #e7f4fc;
-  --text-secondary: #b0c7d7;
-  --text-muted: #849fb2;
+  --text-primary: #f4efff;
+  --text-secondary: #c2b6dd;
+  --text-muted: #9386b3;
 
-  --border: #304b60;
+  --border: #39304f;
 
   --success: #65c7a5;
   --warning: #f0bc72;
   --danger: #ed8997;
 
-  --shadow: 0 5px 20px rgba(0, 0, 0, 0.2);
+  --shadow: 0 5px 25px rgba(0, 0, 0, 0.3);
+
+  --newyear-gold: #f4cc73;
+  --newyear-gold-light: #493a20;
+  --newyear-purple: #b99aff;
 }
 
 /* ----------------------------------------
@@ -67,7 +75,14 @@ html[data-season="january"][data-theme="dark"] {
 ---------------------------------------- */
 
 html[data-season="january"] body {
-  background: var(--background);
+  background:
+    radial-gradient(
+      circle at 90% 5%,
+      rgba(214, 168, 75, 0.09),
+      transparent 25%
+    ),
+    var(--background);
+
   color: var(--text-primary);
 }
 
@@ -92,6 +107,14 @@ html[data-season="january"] .placeholder-page {
   box-shadow: var(--shadow);
 }
 
+/* Subtle gold highlight on hover */
+
+html[data-season="january"] .stat-card:hover,
+html[data-season="january"] .task-list-card:hover,
+html[data-season="january"] .note-card:hover {
+  border-color: var(--newyear-gold);
+}
+
 /* ----------------------------------------
    HEADINGS
 ---------------------------------------- */
@@ -101,21 +124,45 @@ html[data-season="january"] .dashboard-header h1 {
   color: var(--text-primary);
 }
 
+html[data-season="january"] .dashboard-header h1 {
+  background: linear-gradient(
+    100deg,
+    var(--text-primary),
+    var(--newyear-gold)
+  );
+
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
 /* ----------------------------------------
    BUTTONS
 ---------------------------------------- */
 
 html[data-season="january"] .primary-button,
 html[data-season="january"] .add-button {
-  background: linear-gradient(135deg, #45a5dc, #287fb9);
+  background: linear-gradient(
+    135deg,
+    #a78bfa,
+    #7c3aed
+  );
+
   border-color: transparent;
   color: #ffffff;
-  box-shadow: 0 4px 12px rgba(49, 139, 197, 0.18);
+
+  box-shadow: 0 4px 15px rgba(139, 92, 246, 0.24);
 }
 
 html[data-season="january"] .primary-button:hover,
 html[data-season="january"] .add-button:hover {
-  background: linear-gradient(135deg, #318bc5, #216b9e);
+  background: linear-gradient(
+    135deg,
+    #9065ed,
+    #6d28d9
+  );
+
+  box-shadow: 0 6px 18px rgba(139, 92, 246, 0.32);
 }
 
 html[data-season="january"] .secondary-button {
@@ -139,7 +186,7 @@ html[data-season="january"] input:focus,
 html[data-season="january"] textarea:focus,
 html[data-season="january"] select:focus {
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(49, 139, 197, 0.12);
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.14);
 }
 
 /* ----------------------------------------
@@ -162,8 +209,8 @@ html[data-season="january"] .calendar-day:not(:disabled):hover {
 }
 
 html[data-season="january"] .calendar-day.today {
-  border-color: var(--primary);
-  color: var(--primary-dark);
+  border-color: var(--newyear-gold);
+  color: var(--newyear-gold);
 }
 
 html[data-season="january"] .calendar-day.selected {
@@ -172,21 +219,74 @@ html[data-season="january"] .calendar-day.selected {
 }
 
 /* ----------------------------------------
-   WINTER DECORATION
+   NEW YEAR DECORATIONS
 ---------------------------------------- */
 
 html[data-season="january"] .dashboard-header {
   position: relative;
+  overflow: hidden;
 }
 
 html[data-season="january"] .dashboard-header::after {
-  content: "❄";
+  content: "✦ 2027 ✦";
+
   position: absolute;
-  right: 16px;
-  top: -12px;
-  font-size: 46px;
-  color: rgba(49, 139, 197, 0.16);
+  right: 18px;
+  top: 4px;
+
+  color: var(--newyear-gold);
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: 3px;
+
+  opacity: 0.75;
   pointer-events: none;
+  animation: newyear-glow 3s ease-in-out infinite;
+}
+
+/* Decorative festive sparkle */
+
+html[data-season="january"] .dashboard-header::before {
+  content: "✧";
+
+  position: absolute;
+  right: 150px;
+  top: -18px;
+
+  color: var(--newyear-gold);
+  font-size: 58px;
+  opacity: 0.25;
+
+  pointer-events: none;
+  animation: newyear-twinkle 4s ease-in-out infinite;
+}
+
+/* ----------------------------------------
+   FESTIVE ANIMATIONS
+---------------------------------------- */
+
+@keyframes newyear-glow {
+  0%, 100% {
+    opacity: 0.55;
+    text-shadow: 0 0 5px rgba(214, 168, 75, 0.2);
+  }
+
+  50% {
+    opacity: 1;
+    text-shadow: 0 0 16px rgba(214, 168, 75, 0.55);
+  }
+}
+
+@keyframes newyear-twinkle {
+  0%, 100% {
+    transform: rotate(0deg) scale(0.9);
+    opacity: 0.15;
+  }
+
+  50% {
+    transform: rotate(25deg) scale(1.15);
+    opacity: 0.45;
+  }
 }
 
 /* ----------------------------------------
@@ -197,7 +297,9 @@ html[data-season="january"] body,
 html[data-season="january"] .stat-card,
 html[data-season="january"] .dashboard-section,
 html[data-season="january"] .task-card,
-html[data-season="january"] .settings-panel {
+html[data-season="january"] .task-list-card,
+html[data-season="january"] .settings-panel,
+html[data-season="january"] button {
   transition:
     background-color 0.25s ease,
     color 0.25s ease,
@@ -211,7 +313,13 @@ html[data-season="january"] .settings-panel {
 
 @media (max-width: 768px) {
   html[data-season="january"] .dashboard-header::after {
-    font-size: 32px;
+    font-size: 14px;
+    right: 10px;
+  }
+
+  html[data-season="january"] .dashboard-header::before {
+    font-size: 38px;
+    right: 110px;
   }
 }
 
@@ -225,5 +333,6 @@ html[data-season="january"] .settings-panel {
   html[data-season="january"] *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }

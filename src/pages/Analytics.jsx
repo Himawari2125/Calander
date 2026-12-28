@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BarChart3,
   Target,
@@ -14,36 +14,154 @@ import {
   BookOpen,
 } from "lucide-react";
 
+import { ITEM_COLORS } from "../utils/itemColors";
+
+const STORAGE_KEYS = {
+  goals: "calander_goals",
+  projects: "calander_projects",
+  tasks: "calander_tasks",
+  academics: "calander_academics",
+};
+
 const readStorage = (key, fallback = []) => {
   try {
     const saved = localStorage.getItem(key);
     const parsed = saved ? JSON.parse(saved) : fallback;
 
     return Array.isArray(parsed) ? parsed : fallback;
-  } catch {
+  } catch (error) {
+    console.error(`Unable to read ${key}:`, error);
     return fallback;
   }
 };
 
 const safeProgress = (value) => {
-  const number = Number(value) || 0;
+  const number = Number(value);
+
+  if (!Number.isFinite(number)) return 0;
+
   return Math.min(100, Math.max(0, number));
 };
 
-function Analytics() {
-  const [goals] = useState(() => readStorage("calander_goals"));
-  const [projects] = useState(() => readStorage("calander_projects"));
-  const [tasks] = useState(() => readStorage("calander_tasks"));
-  const [subjects] = useState(() => readStorage("calander_academics"));
+const isValidDate = (value) => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
 
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+
+  return (
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day
+  );
+};
+
+const getTodayString = () => {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
+
+const formatDate = (dateString) => {
+  if (!isValidDate(dateString)) return "Date not set";
+
+  const [year, month, day] = dateString.split("-").map(Number);
+
+  return new Date(year, month - 1, day).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+function Analytics() {
+  const [goals, setGoals] = useState(() =>
+    readStorage(STORAGE_KEYS.goals)
+  );
+
+  const [projects, setProjects] = useState(() =>
+    readStorage(STORAGE_KEYS.projects)
+  );
+
+  const [tasks, setTasks] = useState(() =>
+    readStorage(STORAGE_KEYS.tasks)
+  );
+
+  const [subjects, setSubjects] = useState(() =>
+    readStorage(STORAGE_KEYS.academics)
+  );
+
+  // Refresh when data changes in another tab or when returning to this tab.
+  useEffect(() => {
+    const refreshAnalytics = () => {
+      setGoals(readStorage(STORAGE_KEYS.goals));
+      setProjects(readStorage(STORAGE_KEYS.projects));
+      setTasks(readStorage(STORAGE_KEYS.tasks));
+      setSubjects(readStorage(STORAGE_KEYS.academics));
+    };
+
+    window.addEventListener("focus", refreshAnalytics);
+    window.addEventListener("storage", refreshAnalytics);
+
+    return () => {
+      window.removeEventListener("focus", refreshAnalytics);
+      window.removeEventListener("storage", refreshAnalytics);
+    };
+  }, []);
+
+  // Validate records before calculations.
+  const validGoals = useMemo(
+    () =>
+      goals.filter(
+        (goal) => goal && typeof goal === "object" && !Array.isArray(goal)
+      ),
+    [goals]
+  );
+
+  const validProjects = useMemo(
+    () =>
+      projects.filter(
+        (project) =>
+          project && typeof project === "object" && !Array.isArray(project)
+      ),
+    [projects]
+  );
+
+  const validTasks = useMemo(
+    () =>
+      tasks.filter(
+        (task) => task && typeof task === "object" && !Array.isArray(task)
+      ),
+    [tasks]
+  );
+
+  const validSubjects = useMemo(
+    () =>
+      subjects.filter(
+        (subject) =>
+          subject && typeof subject === "object" && !Array.isArray(subject)
+      ),
+    [subjects]
+  );
+
+  // Goal statistics.
   const goalStats = useMemo(() => {
-    const total = goals.length;
-    const completed = goals.filter((goal) => goal.completed).length;
+    const total = validGoals.length;
+
+    const completed = validGoals.filter(
+      (goal) => goal.completed === true || safeProgress(goal.progress) >= 100
+    ).length;
+
     const active = total - completed;
 
     const progress = total
       ? Math.round(
-          goals.reduce(
+          validGoals.reduce(
             (sum, goal) => sum + safeProgress(goal.progress),
             0
           ) / total
@@ -51,22 +169,27 @@ function Analytics() {
       : 0;
 
     return { total, completed, active, progress };
-  }, [goals]);
+  }, [validGoals]);
 
+  // Project statistics.
   const projectStats = useMemo(() => {
-    const total = projects.length;
+    const total = validProjects.length;
 
-    const completed = projects.filter(
-      (project) => project.status === "Completed"
+    const completed = validProjects.filter(
+      (project) =>
+        project.status === "Completed" ||
+        safeProgress(project.progress) >= 100
     ).length;
 
-    const active = projects.filter(
-      (project) => project.status === "In Progress"
+    const active = validProjects.filter(
+      (project) =>
+        project.status === "In Progress" &&
+        safeProgress(project.progress) < 100
     ).length;
 
     const progress = total
       ? Math.round(
-          projects.reduce(
+          validProjects.reduce(
             (sum, project) => sum + safeProgress(project.progress),
             0
           ) / total
@@ -74,12 +197,13 @@ function Analytics() {
       : 0;
 
     return { total, completed, active, progress };
-  }, [projects]);
+  }, [validProjects]);
 
+  // Task statistics.
   const taskStats = useMemo(() => {
-    const total = tasks.length;
+    const total = validTasks.length;
 
-    const completed = tasks.filter(
+    const completed = validTasks.filter(
       (task) =>
         task.completed === true || task.status === "Completed"
     ).length;
@@ -92,22 +216,43 @@ function Analytics() {
       pending,
       progress: total ? Math.round((completed / total) * 100) : 0,
     };
-  }, [tasks]);
+  }, [validTasks]);
 
+  // Academic statistics.
   const academicStats = useMemo(() => {
-    const totalSubjects = subjects.length;
-
-    const assessments = subjects.flatMap((subject) =>
-      Array.isArray(subject.assessments) ? subject.assessments : []
+    const assessments = validSubjects.flatMap((subject) =>
+      Array.isArray(subject.assessments)
+        ? subject.assessments.filter(
+            (assessment) =>
+              assessment &&
+              typeof assessment === "object" &&
+              !Array.isArray(assessment)
+          )
+        : []
     );
 
-    const marksObtained = assessments.reduce(
-      (sum, assessment) => sum + (Number(assessment.marks) || 0),
+    const validAssessments = assessments.filter((assessment) => {
+      const marks = Number(assessment.marks);
+      const total = Number(assessment.total);
+
+      return (
+        assessment.marks !== "" &&
+        assessment.total !== "" &&
+        Number.isFinite(marks) &&
+        Number.isFinite(total) &&
+        marks >= 0 &&
+        total > 0 &&
+        marks <= total
+      );
+    });
+
+    const marksObtained = validAssessments.reduce(
+      (sum, assessment) => sum + Number(assessment.marks),
       0
     );
 
-    const maximumMarks = assessments.reduce(
-      (sum, assessment) => sum + (Number(assessment.total) || 0),
+    const maximumMarks = validAssessments.reduce(
+      (sum, assessment) => sum + Number(assessment.total),
       0
     );
 
@@ -117,18 +262,21 @@ function Analytics() {
         : 0;
 
     return {
-      totalSubjects,
-      totalAssessments: assessments.length,
+      totalSubjects: validSubjects.length,
+      totalAssessments: validAssessments.length,
       marksObtained,
       maximumMarks,
       average,
     };
-  }, [subjects]);
+  }, [validSubjects]);
 
+  // Equal-weight average across all goal and project records.
   const overallProgress = useMemo(() => {
     const records = [
-      ...goals.map((goal) => safeProgress(goal.progress)),
-      ...projects.map((project) => safeProgress(project.progress)),
+      ...validGoals.map((goal) => safeProgress(goal.progress)),
+      ...validProjects.map((project) =>
+        safeProgress(project.progress)
+      ),
     ];
 
     if (records.length === 0) return 0;
@@ -137,57 +285,64 @@ function Analytics() {
       records.reduce((sum, progress) => sum + progress, 0) /
         records.length
     );
-  }, [goals, projects]);
+  }, [validGoals, validProjects]);
 
+  // Goal category distribution.
   const categoryStats = useMemo(() => {
     const categories = {};
 
-    goals.forEach((goal) => {
-      const category = goal.category || "Other";
+    validGoals.forEach((goal) => {
+      const category =
+        typeof goal.category === "string" && goal.category.trim()
+          ? goal.category.trim()
+          : "Other";
+
       categories[category] = (categories[category] || 0) + 1;
     });
 
-    return Object.entries(categories).map(([name, count]) => ({
-      name,
-      count,
-      percentage: goals.length
-        ? Math.round((count / goals.length) * 100)
-        : 0,
-    }));
-  }, [goals]);
-
-  const upcomingDeadlines = useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    return goals
-      .filter((goal) => goal.targetDate && !goal.completed)
-      .map((goal) => ({
-        ...goal,
-        date: new Date(`${goal.targetDate}T00:00:00`),
+    return Object.entries(categories)
+      .map(([name, count]) => ({
+        name,
+        count,
+        percentage: validGoals.length
+          ? Math.round((count / validGoals.length) * 100)
+          : 0,
       }))
+      .sort((a, b) => b.count - a.count);
+  }, [validGoals]);
+
+  // Upcoming goal deadlines.
+  const upcomingDeadlines = useMemo(() => {
+    const today = getTodayString();
+
+    return validGoals
       .filter(
         (goal) =>
-          !Number.isNaN(goal.date.getTime()) && goal.date >= today
+          isValidDate(goal.targetDate) &&
+          goal.completed !== true &&
+          safeProgress(goal.progress) < 100
       )
-      .sort((a, b) => a.date - b.date)
+      .map((goal) => ({
+        ...goal,
+        date: goal.targetDate,
+      }))
+      .filter((goal) => goal.date >= today)
+      .sort((a, b) => a.date.localeCompare(b.date))
       .slice(0, 5);
-  }, [goals]);
-
-  const formatDate = (date) =>
-    date.toLocaleDateString("en-IN", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
+  }, [validGoals]);
 
   const hasProductivityData =
-    goals.length > 0 || projects.length > 0;
+    validGoals.length > 0 || validProjects.length > 0;
 
   const hasAnyData =
     hasProductivityData ||
-    tasks.length > 0 ||
-    subjects.length > 0;
+    validTasks.length > 0 ||
+    validSubjects.length > 0;
+
+  const taskColor = ITEM_COLORS.task;
+  const goalColor = ITEM_COLORS.goal;
+  const projectColor = ITEM_COLORS.project;
+  const academicColor = ITEM_COLORS.academic;
 
   return (
     <div className="analytics-page">
@@ -222,7 +377,7 @@ function Analytics() {
             <p>Goals and Projects Progress</p>
             <h2>{overallProgress}%</h2>
             <span>
-              Average progress across saved goals and projects
+              Equal-weight average progress across saved goals and projects
             </span>
           </div>
         </div>
@@ -230,7 +385,10 @@ function Analytics() {
         <div className="analytics-overview-chart">
           <div
             className="analytics-circle"
-            style={{ "--progress": `${overallProgress}%` }}
+            style={{
+              "--progress": `${overallProgress}%`,
+              "--analytics-color": projectColor.color,
+            }}
           >
             <div>
               <strong>{overallProgress}%</strong>
@@ -243,7 +401,13 @@ function Analytics() {
       {/* Productivity Statistics */}
       <div className="analytics-stats-grid">
         <div className="analytics-stat-card">
-          <div className="analytics-stat-icon purple">
+          <div
+            className="analytics-stat-icon"
+            style={{
+              color: goalColor.color,
+              backgroundColor: goalColor.background,
+            }}
+          >
             <Target size={21} />
           </div>
           <div>
@@ -254,7 +418,13 @@ function Analytics() {
         </div>
 
         <div className="analytics-stat-card">
-          <div className="analytics-stat-icon blue">
+          <div
+            className="analytics-stat-icon"
+            style={{
+              color: projectColor.color,
+              backgroundColor: projectColor.background,
+            }}
+          >
             <FolderKanban size={21} />
           </div>
           <div>
@@ -265,7 +435,13 @@ function Analytics() {
         </div>
 
         <div className="analytics-stat-card">
-          <div className="analytics-stat-icon green">
+          <div
+            className="analytics-stat-icon"
+            style={{
+              color: taskColor.color,
+              backgroundColor: taskColor.background,
+            }}
+          >
             <CheckCircle2 size={21} />
           </div>
           <div>
@@ -276,7 +452,13 @@ function Analytics() {
         </div>
 
         <div className="analytics-stat-card">
-          <div className="analytics-stat-icon orange">
+          <div
+            className="analytics-stat-icon"
+            style={{
+              color: projectColor.color,
+              backgroundColor: projectColor.background,
+            }}
+          >
             <TrendingUp size={21} />
           </div>
           <div>
@@ -298,7 +480,11 @@ function Analytics() {
             <h2>Academic Performance</h2>
             <p>Your saved subjects and assessment results</p>
           </div>
-          <BookOpen size={20} />
+
+          <BookOpen
+            size={20}
+            style={{ color: academicColor.color }}
+          />
         </div>
 
         <div className="analytics-academic-stats">
@@ -342,22 +528,23 @@ function Analytics() {
               <h2>Goals Progress</h2>
               <p>Progress across your saved goals</p>
             </div>
-            <Target size={20} />
+
+            <Target size={20} style={{ color: goalColor.color }} />
           </div>
 
           <div className="analytics-progress-list">
-            {goals.length === 0 ? (
+            {validGoals.length === 0 ? (
               <div className="analytics-empty">
                 No goals available yet.
               </div>
             ) : (
-              goals.map((goal) => {
+              validGoals.map((goal, index) => {
                 const progress = safeProgress(goal.progress);
 
                 return (
                   <div
                     className="analytics-progress-item"
-                    key={goal.id}
+                    key={goal.id || `goal-${index}`}
                   >
                     <div className="analytics-progress-label">
                       <span>{goal.title || "Untitled Goal"}</span>
@@ -367,7 +554,10 @@ function Analytics() {
                     <div className="analytics-progress-track">
                       <div
                         className="analytics-progress-fill goal-fill"
-                        style={{ width: `${progress}%` }}
+                        style={{
+                          width: `${progress}%`,
+                          backgroundColor: goalColor.color,
+                        }}
                       />
                     </div>
                   </div>
@@ -383,22 +573,26 @@ function Analytics() {
               <h2>Project Progress</h2>
               <p>Progress across your saved projects</p>
             </div>
-            <FolderKanban size={20} />
+
+            <FolderKanban
+              size={20}
+              style={{ color: projectColor.color }}
+            />
           </div>
 
           <div className="analytics-progress-list">
-            {projects.length === 0 ? (
+            {validProjects.length === 0 ? (
               <div className="analytics-empty">
                 No projects available yet.
               </div>
             ) : (
-              projects.map((project) => {
+              validProjects.map((project, index) => {
                 const progress = safeProgress(project.progress);
 
                 return (
                   <div
                     className="analytics-progress-item"
-                    key={project.id}
+                    key={project.id || `project-${index}`}
                   >
                     <div className="analytics-progress-label">
                       <span>{project.name || "Untitled Project"}</span>
@@ -408,7 +602,10 @@ function Analytics() {
                     <div className="analytics-progress-track">
                       <div
                         className="analytics-progress-fill project-fill"
-                        style={{ width: `${progress}%` }}
+                        style={{
+                          width: `${progress}%`,
+                          backgroundColor: projectColor.color,
+                        }}
                       />
                     </div>
 
@@ -431,7 +628,8 @@ function Analytics() {
               <h2>Goal Categories</h2>
               <p>Distribution of your goals</p>
             </div>
-            <BarChart3 size={20} />
+
+            <BarChart3 size={20} style={{ color: goalColor.color }} />
           </div>
 
           {categoryStats.length === 0 ? (
@@ -455,7 +653,10 @@ function Analytics() {
                   <div className="analytics-progress-track">
                     <div
                       className="analytics-progress-fill category-fill"
-                      style={{ width: `${category.percentage}%` }}
+                      style={{
+                        width: `${category.percentage}%`,
+                        backgroundColor: goalColor.color,
+                      }}
                     />
                   </div>
                 </div>
@@ -470,7 +671,8 @@ function Analytics() {
               <h2>Upcoming Goal Deadlines</h2>
               <p>Your next goal milestones</p>
             </div>
-            <Clock size={20} />
+
+            <Clock size={20} style={{ color: goalColor.color }} />
           </div>
 
           {upcomingDeadlines.length === 0 ? (
@@ -479,17 +681,23 @@ function Analytics() {
             </div>
           ) : (
             <div className="analytics-deadline-list">
-              {upcomingDeadlines.map((goal) => (
+              {upcomingDeadlines.map((goal, index) => (
                 <div
                   className="analytics-deadline-item"
-                  key={goal.id}
+                  key={goal.id || `deadline-${index}`}
                 >
-                  <div className="analytics-deadline-icon">
+                  <div
+                    className="analytics-deadline-icon"
+                    style={{
+                      color: goalColor.color,
+                      backgroundColor: goalColor.background,
+                    }}
+                  >
                     <CalendarDays size={18} />
                   </div>
 
                   <div>
-                    <strong>{goal.title}</strong>
+                    <strong>{goal.title || "Untitled Goal"}</strong>
                     <span>{formatDate(goal.date)}</span>
                   </div>
                 </div>
@@ -501,7 +709,10 @@ function Analytics() {
 
       {/* Achievement Message */}
       <section className="analytics-achievement-panel">
-        <div className="analytics-achievement-icon">
+        <div
+          className="analytics-achievement-icon"
+          style={{ color: projectColor.color }}
+        >
           <Award size={27} />
         </div>
 
@@ -517,7 +728,8 @@ function Analytics() {
       <p className="analytics-data-note">
         Analytics are calculated from saved browser records. Academic
         percentages use total marks obtained divided by total maximum
-        marks. This is not a weighted CGPA calculation.
+        marks. Overall productivity is an equal-weight average of goal
+        and project progress, not a weighted score.
       </p>
     </div>
   );

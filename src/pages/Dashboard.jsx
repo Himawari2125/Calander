@@ -25,8 +25,6 @@ function readStorage(key) {
   }
 }
 
-// Fixed: validates calendar dates using local date components,
-// avoiding UTC date shifts.
 function isValidDate(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return false;
@@ -87,7 +85,11 @@ function Dashboard({ setActivePage }) {
 
   const today = getTodayString();
 
-  const completedTasks = tasks.filter((task) => Boolean(task.completed));
+  // Task statistics
+  const completedTasks = tasks.filter(
+    (task) => task && Boolean(task.completed)
+  );
+
   const totalTasks = tasks.length;
 
   const completionPercentage =
@@ -95,12 +97,19 @@ function Dashboard({ setActivePage }) {
       ? Math.round((completedTasks.length / totalTasks) * 100)
       : 0;
 
+  // Active goals
   const activeGoals = goals.filter(
-    (goal) => !goal.completed && Number(goal.progress) < 100
+    (goal) =>
+      goal &&
+      !goal.completed &&
+      Number(goal.progress) < 100
   ).length;
 
+  // Today's tasks and unfinished overdue tasks
   const todaysAndOverdueTasks = tasks
     .filter((task) => {
+      if (!task || typeof task !== "object") return false;
+
       const deadline = task.deadline || task.dueDate;
 
       if (!isValidDate(deadline)) return false;
@@ -119,7 +128,11 @@ function Dashboard({ setActivePage }) {
         return a.completed ? 1 : -1;
       }
 
-      const priorityOrder = { High: 0, Medium: 1, Low: 2 };
+      const priorityOrder = {
+        High: 0,
+        Medium: 1,
+        Low: 2,
+      };
 
       return (
         (priorityOrder[a.priority] ?? 3) -
@@ -127,24 +140,39 @@ function Dashboard({ setActivePage }) {
       );
     });
 
-  const upcomingEvents = events
-    .filter((event) => isValidDate(event.date) && event.date >= today)
+  // All upcoming events
+  const allUpcomingEvents = events
+    .filter(
+      (event) =>
+        event &&
+        typeof event === "object" &&
+        isValidDate(event.date) &&
+        event.date >= today
+    )
     .sort((a, b) => {
       const dateComparison = a.date.localeCompare(b.date);
 
       if (dateComparison !== 0) return dateComparison;
 
       return String(a.time || "").localeCompare(String(b.time || ""));
-    })
-    .slice(0, 5);
+    });
 
+  // Display only the next five events
+  const upcomingEvents = allUpcomingEvents.slice(0, 5);
+
+  // Update task completion
   const handleTaskComplete = (taskId, completed) => {
     const updatedTasks = tasks.map((task) =>
       task.id === taskId ? { ...task, completed } : task
     );
 
     setTasks(updatedTasks);
-    localStorage.setItem(TASKS_KEY, JSON.stringify(updatedTasks));
+
+    try {
+      localStorage.setItem(TASKS_KEY, JSON.stringify(updatedTasks));
+    } catch (error) {
+      console.error("Unable to save task updates:", error);
+    }
   };
 
   return (
@@ -225,7 +253,7 @@ function Dashboard({ setActivePage }) {
 
       <div className="dashboard-content">
         <div className="dashboard-main-column">
-          {/* Tasks */}
+          {/* Today's Tasks */}
           <section className="dashboard-section">
             <div className="section-header">
               <div>
@@ -276,7 +304,7 @@ function Dashboard({ setActivePage }) {
             </div>
           </section>
 
-          {/* Events */}
+          {/* Upcoming Events */}
           <section className="dashboard-section">
             <div className="section-header">
               <div>
@@ -335,6 +363,7 @@ function Dashboard({ setActivePage }) {
 
         {/* Sidebar */}
         <div className="dashboard-side-column">
+          {/* Mini Calendar */}
           <section className="dashboard-section">
             <div className="section-header">
               <div>
@@ -367,7 +396,7 @@ function Dashboard({ setActivePage }) {
             <div className="dashboard-overview-item">
               <span>Upcoming Events</span>
               <strong style={{ color: ITEM_COLORS.event.color }}>
-                {upcomingEvents.length}
+                {allUpcomingEvents.length}
               </strong>
             </div>
 
@@ -386,7 +415,7 @@ function Dashboard({ setActivePage }) {
             </div>
           </section>
 
-          {/* Color Legend */}
+          {/* Color Guide */}
           <section className="dashboard-section">
             <div className="section-header">
               <div>

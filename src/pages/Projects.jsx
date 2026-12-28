@@ -1,5 +1,5 @@
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import {
   Plus,
   Search,
@@ -17,7 +17,29 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 
+import { ITEM_COLORS } from "../utils/itemColors";
+
 const STORAGE_KEY = "calander_projects";
+
+const CATEGORIES = [
+  "Personal",
+  "Study",
+  "Work",
+  "Development",
+  "Learning",
+  "Other",
+];
+
+const PRIORITIES = ["Low", "Medium", "High", "Urgent"];
+
+const STATUSES = [
+  "Planning",
+  "In Progress",
+  "On Hold",
+  "Completed",
+];
+
+const PROJECT_COLOR = ITEM_COLORS.project;
 
 const emptyForm = {
   name: "",
@@ -30,8 +52,105 @@ const emptyForm = {
   deadline: "",
 };
 
-const clampProgress = (value) =>
-  Math.min(100, Math.max(0, Number(value) || 0));
+const clampProgress = (value) => {
+  const number = Number(value);
+
+  if (!Number.isFinite(number)) return 0;
+
+  return Math.min(100, Math.max(0, number));
+};
+
+const createId = () => {
+  if (globalThis.crypto?.randomUUID) {
+    return globalThis.crypto.randomUUID();
+  }
+
+  return `project-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+};
+
+function isValidDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+
+  return (
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day
+  );
+}
+
+function formatDate(value) {
+  if (!isValidDate(value)) return "Not set";
+
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+
+  return date.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function sanitizeProject(project) {
+  if (
+    !project ||
+    typeof project !== "object" ||
+    Array.isArray(project)
+  ) {
+    return null;
+  }
+
+  const name =
+    typeof project.name === "string" ? project.name.trim() : "";
+
+  if (!name) return null;
+
+  let progress = clampProgress(project.progress);
+
+  const status = STATUSES.includes(project.status)
+    ? project.status
+    : "Planning";
+
+  if (progress === 100 || status === "Completed") {
+    progress = 100;
+  }
+
+  return {
+    id:
+      typeof project.id === "string" && project.id
+        ? project.id
+        : createId(),
+    name: name.slice(0, 100),
+    description:
+      typeof project.description === "string"
+        ? project.description.slice(0, 2000)
+        : "",
+    category: CATEGORIES.includes(project.category)
+      ? project.category
+      : "Personal",
+    priority: PRIORITIES.includes(project.priority)
+      ? project.priority
+      : "Medium",
+    status:
+      progress === 100
+        ? "Completed"
+        : status === "Completed"
+          ? "Completed"
+          : status,
+    progress,
+    startDate: isValidDate(project.startDate)
+      ? project.startDate
+      : "",
+    deadline: isValidDate(project.deadline)
+      ? project.deadline
+      : "",
+  };
+}
 
 function loadProjects() {
   try {
@@ -43,45 +162,11 @@ function loadProjects() {
 
     if (!Array.isArray(parsed)) return [];
 
-    return parsed.map((project) => {
-      const progress = clampProgress(project.progress);
-
-      return {
-        ...project,
-        name: project.name || "",
-        description: project.description || "",
-        category: project.category || "Personal",
-        priority: project.priority || "Medium",
-        progress,
-        status:
-          progress === 100
-            ? "Completed"
-            : project.status === "Completed"
-              ? "In Progress"
-              : project.status || "Planning",
-        startDate: project.startDate || "",
-        deadline: project.deadline || "",
-      };
-    });
-  } catch {
+    return parsed.map(sanitizeProject).filter(Boolean);
+  } catch (error) {
+    console.error("Unable to read projects:", error);
     return [];
   }
-}
-
-function formatDate(date) {
-  if (!date) return "Not set";
-
-  const parsedDate = new Date(`${date}T00:00:00`);
-
-  if (Number.isNaN(parsedDate.getTime())) {
-    return "Not set";
-  }
-
-  return parsedDate.toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
 }
 
 function Projects() {
@@ -93,6 +178,10 @@ function Projects() {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState({ ...emptyForm });
 
+  const modalRef = useRef(null);
+  const previousFocusRef = useRef(null);
+
+  // Save projects.
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
@@ -100,6 +189,21 @@ function Projects() {
       console.error("Unable to save projects:", error);
     }
   }, [projects]);
+
+  // Refresh projects when another tab changes them.
+  useEffect(() => {
+    const refreshProjects = () => {
+      setProjects(loadProjects());
+    };
+
+    window.addEventListener("storage", refreshProjects);
+    window.addEventListener("focus", refreshProjects);
+
+    return () => {
+      window.removeEventListener("storage", refreshProjects);
+      window.removeEventListener("focus", refreshProjects);
+    };
+  }, []);
 
   const stats = useMemo(() => {
     const completed = projects.filter(
@@ -113,7 +217,8 @@ function Projects() {
     const average = projects.length
       ? Math.round(
           projects.reduce(
-            (total, project) => total + clampProgress(project.progress),
+            (total, project) =>
+              total + clampProgress(project.progress),
             0
           ) / projects.length
         )
@@ -128,9 +233,9 @@ function Projects() {
   }, [projects]);
 
   const filteredProjects = useMemo(() => {
-    return projects.filter((project) => {
-      const searchText = search.toLowerCase();
+    const searchText = search.trim().toLowerCase();
 
+    return projects.filter((project) => {
       const matchesSearch =
         project.name.toLowerCase().includes(searchText) ||
         project.description.toLowerCase().includes(searchText);
@@ -142,11 +247,65 @@ function Projects() {
     });
   }, [projects, search, filter]);
 
-  const closeModal = () => {
+  const closeModal = useCallback(() => {
     setShowModal(false);
     setEditingId(null);
     setForm({ ...emptyForm });
-  };
+  }, []);
+
+  // Modal keyboard and focus handling.
+  useEffect(() => {
+    if (!showModal) return;
+
+    previousFocusRef.current = document.activeElement;
+
+    const modal = modalRef.current;
+
+    const firstInput = modal?.querySelector(
+      "input, textarea, select, button"
+    );
+
+    firstInput?.focus();
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        closeModal();
+        return;
+      }
+
+      if (event.key === "Tab" && modal) {
+        const focusable = modal.querySelectorAll(
+          'input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled])'
+        );
+
+        if (!focusable.length) return;
+
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+
+        if (
+          event.shiftKey &&
+          document.activeElement === first
+        ) {
+          event.preventDefault();
+          last.focus();
+        } else if (
+          !event.shiftKey &&
+          document.activeElement === last
+        ) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      previousFocusRef.current?.focus?.();
+    };
+  }, [showModal, closeModal]);
 
   const openCreateModal = () => {
     setEditingId(null);
@@ -158,14 +317,14 @@ function Projects() {
     setEditingId(project.id);
 
     setForm({
-      name: project.name || "",
-      description: project.description || "",
-      category: project.category || "Personal",
-      priority: project.priority || "Medium",
-      status: project.status || "Planning",
-      progress: project.progress ?? 0,
-      startDate: project.startDate || "",
-      deadline: project.deadline || "",
+      name: project.name,
+      description: project.description,
+      category: project.category,
+      priority: project.priority,
+      status: project.status,
+      progress: project.progress,
+      startDate: project.startDate,
+      deadline: project.deadline,
     });
 
     setShowModal(true);
@@ -175,10 +334,53 @@ function Projects() {
     event.preventDefault();
 
     const name = form.name.trim();
+    const description = form.description.trim();
 
-    if (!name) return;
+    if (!name) {
+      alert("Please enter a project name.");
+      return;
+    }
 
-    const progress = clampProgress(form.progress);
+    if (name.length > 100 || description.length > 2000) {
+      alert("The project details exceed the allowed length.");
+      return;
+    }
+
+    if (!CATEGORIES.includes(form.category)) {
+      alert("Please select a valid category.");
+      return;
+    }
+
+    if (!PRIORITIES.includes(form.priority)) {
+      alert("Please select a valid priority.");
+      return;
+    }
+
+    if (!STATUSES.includes(form.status)) {
+      alert("Please select a valid status.");
+      return;
+    }
+
+    const progressNumber = Number(form.progress);
+
+    if (
+      !Number.isFinite(progressNumber) ||
+      progressNumber < 0 ||
+      progressNumber > 100
+    ) {
+      alert("Progress must be between 0 and 100.");
+      return;
+    }
+
+    if (form.startDate && !isValidDate(form.startDate)) {
+      alert("Please enter a valid start date.");
+      return;
+    }
+
+    if (form.deadline && !isValidDate(form.deadline)) {
+      alert("Please enter a valid deadline.");
+      return;
+    }
 
     if (
       form.startDate &&
@@ -189,17 +391,18 @@ function Projects() {
       return;
     }
 
+    const progress = clampProgress(progressNumber);
+
     const updatedProject = {
       ...form,
       name,
-      description: form.description.trim(),
-      progress,
+      description,
+      progress:
+        form.status === "Completed" ? 100 : progress,
       status:
-        progress === 100
+        form.status === "Completed" || progress === 100
           ? "Completed"
-          : form.status === "Completed"
-            ? "In Progress"
-            : form.status,
+          : form.status,
     };
 
     if (editingId !== null) {
@@ -213,7 +416,7 @@ function Projects() {
     } else {
       setProjects((previous) => [
         {
-          id: crypto.randomUUID(),
+          id: createId(),
           ...updatedProject,
         },
         ...previous,
@@ -239,20 +442,20 @@ function Projects() {
     const progress = clampProgress(value);
 
     setProjects((previous) =>
-      previous.map((project) =>
-        project.id === id
-          ? {
-              ...project,
-              progress,
-              status:
-                progress === 100
-                  ? "Completed"
-                  : project.status === "Completed"
-                    ? "In Progress"
-                    : project.status,
-            }
-          : project
-      )
+      previous.map((project) => {
+        if (project.id !== id) return project;
+
+        return {
+          ...project,
+          progress,
+          status:
+            progress === 100
+              ? "Completed"
+              : project.status === "Completed"
+                ? "In Progress"
+                : project.status,
+        };
+      })
     );
   };
 
@@ -264,13 +467,14 @@ function Projects() {
 
   return (
     <div className="projects-page">
-
       <div className="projects-header">
         <div>
           <span className="projects-eyebrow">
             WORKSPACE MANAGEMENT
           </span>
+
           <h1>Projects</h1>
+
           <p>
             Plan your work, manage milestones and track project progress.
           </p>
@@ -286,11 +490,19 @@ function Projects() {
         </button>
       </div>
 
+      {/* Project Statistics */}
       <div className="projects-stats">
         <div className="project-stat-card">
-          <div className="project-stat-icon purple">
+          <div
+            className="project-stat-icon"
+            style={{
+              color: PROJECT_COLOR.color,
+              backgroundColor: PROJECT_COLOR.background,
+            }}
+          >
             <FolderKanban size={21} />
           </div>
+
           <div>
             <span>Total Projects</span>
             <h2>{stats.total}</h2>
@@ -298,9 +510,16 @@ function Projects() {
         </div>
 
         <div className="project-stat-card">
-          <div className="project-stat-icon blue">
+          <div
+            className="project-stat-icon"
+            style={{
+              color: PROJECT_COLOR.color,
+              backgroundColor: PROJECT_COLOR.background,
+            }}
+          >
             <Clock size={21} />
           </div>
+
           <div>
             <span>In Progress</span>
             <h2>{stats.active}</h2>
@@ -308,9 +527,16 @@ function Projects() {
         </div>
 
         <div className="project-stat-card">
-          <div className="project-stat-icon green">
+          <div
+            className="project-stat-icon"
+            style={{
+              color: PROJECT_COLOR.color,
+              backgroundColor: PROJECT_COLOR.background,
+            }}
+          >
             <CheckCircle2 size={21} />
           </div>
+
           <div>
             <span>Completed</span>
             <h2>{stats.completed}</h2>
@@ -318,9 +544,16 @@ function Projects() {
         </div>
 
         <div className="project-stat-card">
-          <div className="project-stat-icon orange">
+          <div
+            className="project-stat-icon"
+            style={{
+              color: PROJECT_COLOR.color,
+              backgroundColor: PROJECT_COLOR.background,
+            }}
+          >
             <ArrowUpRight size={21} />
           </div>
+
           <div>
             <span>Average Progress</span>
             <h2>{stats.average}%</h2>
@@ -328,14 +561,17 @@ function Projects() {
         </div>
       </div>
 
+      {/* Search and Filters */}
       <div className="projects-toolbar">
         <div className="projects-search">
           <Search size={18} />
+
           <input
             type="search"
             placeholder="Search projects..."
             value={search}
             onChange={(event) => setSearch(event.target.value)}
+            aria-label="Search projects"
           />
         </div>
 
@@ -347,10 +583,12 @@ function Projects() {
             aria-label="Filter projects"
           >
             <option value="All">All Projects</option>
-            <option value="Planning">Planning</option>
-            <option value="In Progress">In Progress</option>
-            <option value="On Hold">On Hold</option>
-            <option value="Completed">Completed</option>
+
+            {STATUSES.map((status) => (
+              <option value={status} key={status}>
+                {status}
+              </option>
+            ))}
           </select>
 
           <div className="projects-view-switch">
@@ -377,6 +615,7 @@ function Projects() {
         </div>
       </div>
 
+      {/* Project Cards */}
       {filteredProjects.length === 0 ? (
         <div className="projects-empty">
           <FolderKanban size={42} />
@@ -407,9 +646,14 @@ function Projects() {
         <div className={`projects-list ${view}`}>
           {filteredProjects.map((project) => (
             <article className="project-card" key={project.id}>
-
               <div className="project-card-top">
-                <div className="project-category-icon">
+                <div
+                  className="project-category-icon"
+                  style={{
+                    color: PROJECT_COLOR.color,
+                    backgroundColor: PROJECT_COLOR.background,
+                  }}
+                >
                   <FolderKanban size={21} />
                 </div>
 
@@ -436,6 +680,7 @@ function Projects() {
 
               <div className="project-card-heading">
                 <h3>{project.name}</h3>
+
                 <p>
                   {project.description || "No description provided."}
                 </p>
@@ -469,7 +714,10 @@ function Projects() {
                 <div className="project-progress-track">
                   <div
                     className="project-progress-fill"
-                    style={{ width: `${project.progress}%` }}
+                    style={{
+                      width: `${project.progress}%`,
+                      backgroundColor: PROJECT_COLOR.color,
+                    }}
                   />
                 </div>
 
@@ -511,12 +759,12 @@ function Projects() {
                     : "Deadline"}
                 </span>
               </div>
-
             </article>
           ))}
         </div>
       )}
 
+      {/* Create / Edit Project Modal */}
       {showModal && (
         <div
           className="project-modal-overlay"
@@ -526,15 +774,21 @@ function Projects() {
             }
           }}
         >
-          <form className="project-modal" onSubmit={handleSubmit}>
-
+          <form
+            ref={modalRef}
+            className="project-modal"
+            onSubmit={handleSubmit}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="project-modal-title"
+          >
             <div className="project-modal-header">
               <div>
                 <span className="projects-eyebrow">
                   PROJECT MANAGEMENT
                 </span>
 
-                <h2>
+                <h2 id="project-modal-title">
                   {editingId !== null
                     ? "Edit Project"
                     : "Create Project"}
@@ -568,6 +822,7 @@ function Projects() {
               Description
               <textarea
                 rows="3"
+                maxLength={2000}
                 placeholder="What is this project about?"
                 value={form.description}
                 onChange={(event) =>
@@ -588,12 +843,11 @@ function Projects() {
                     setForm({ ...form, category: event.target.value })
                   }
                 >
-                  <option>Personal</option>
-                  <option>Study</option>
-                  <option>Work</option>
-                  <option>Development</option>
-                  <option>Learning</option>
-                  <option>Other</option>
+                  {CATEGORIES.map((item) => (
+                    <option value={item} key={item}>
+                      {item}
+                    </option>
+                  ))}
                 </select>
               </label>
 
@@ -605,10 +859,11 @@ function Projects() {
                     setForm({ ...form, priority: event.target.value })
                   }
                 >
-                  <option>Low</option>
-                  <option>Medium</option>
-                  <option>High</option>
-                  <option>Urgent</option>
+                  {PRIORITIES.map((item) => (
+                    <option value={item} key={item}>
+                      {item}
+                    </option>
+                  ))}
                 </select>
               </label>
             </div>
@@ -622,10 +877,11 @@ function Projects() {
                     setForm({ ...form, status: event.target.value })
                   }
                 >
-                  <option>Planning</option>
-                  <option>In Progress</option>
-                  <option>On Hold</option>
-                  <option>Completed</option>
+                  {STATUSES.map((item) => (
+                    <option value={item} key={item}>
+                      {item}
+                    </option>
+                  ))}
                 </select>
               </label>
 
@@ -692,11 +948,9 @@ function Projects() {
                   : "Create Project"}
               </button>
             </div>
-
           </form>
         </div>
       )}
-
     </div>
   );
 }

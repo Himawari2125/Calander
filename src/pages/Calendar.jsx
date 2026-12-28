@@ -1,5 +1,5 @@
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -14,10 +14,7 @@ import {
 
 const STORAGE_KEY = "calander_events";
 
-// Combined Himachal Pradesh + Punjab holiday calendar for 2027.
-// Duplicate dates are combined into a single entry where appropriate.
 const HOLIDAYS_2027 = [
-  // JANUARY
   ["2027-01-01", "New Year's Day", "restricted"],
   ["2027-01-13", "Lohri", "restricted"],
   ["2027-01-14", "Makar Sankranti", "restricted"],
@@ -26,11 +23,9 @@ const HOLIDAYS_2027 = [
   ["2027-01-26", "Republic Day", "gazetted"],
   ["2027-01-27", "Nirwan Diwas of Bhagwan Adinath Ji", "restricted"],
 
-  // FEBRUARY
   ["2027-02-11", "Basant Panchami", "restricted"],
   ["2027-02-20", "Guru Ravidas Jayanti", "gazetted"],
 
-  // MARCH
   ["2027-03-02", "Swami Dayananda Saraswati Jayanti", "restricted"],
   ["2027-03-06", "Maha Shivratri", "gazetted"],
   ["2027-03-08", "International Women's Day", "restricted"],
@@ -39,20 +34,17 @@ const HOLIDAYS_2027 = [
   ["2027-03-26", "Good Friday", "gazetted"],
   ["2027-03-28", "Easter Sunday", "restricted"],
 
-  // APRIL
   ["2027-04-08", "Guru Nabha Dass Ji's Birthday", "gazetted"],
   ["2027-04-14", "Vaisakhi / Dr. B. R. Ambedkar Jayanti", "gazetted"],
   ["2027-04-15", "Himachal Day / Ram Navami", "gazetted"],
   ["2027-04-19", "Mahavir Jayanti", "restricted"],
 
-  // MAY
   ["2027-05-01", "May Day", "gazetted"],
   ["2027-05-08", "Parshuram Jayanti", "gazetted"],
   ["2027-05-09", "Rabindranath Tagore's Birthday", "restricted"],
   ["2027-05-17", "Id-ul-Zuha (Bakrid)", "gazetted"],
   ["2027-05-20", "Buddha Purnima", "restricted"],
 
-  // JUNE
   ["2027-06-07", "Maharana Pratap Jayanti", "gazetted"],
   ["2027-06-08", "Guru Arjun Dev Ji's Martyrdom Day", "gazetted"],
   ["2027-06-14", "Nirjala Ekadashi", "restricted"],
@@ -60,15 +52,12 @@ const HOLIDAYS_2027 = [
   ["2027-06-18", "Sant Kabir Jayanti", "gazetted"],
   ["2027-06-29", "Maharaja Ranjit Singh Ji's Death Anniversary", "restricted"],
 
-  // JULY
   ["2027-07-31", "Shaheed Udham Singh Martyrdom Day", "gazetted"],
 
-  // AUGUST
   ["2027-08-15", "Independence Day", "gazetted"],
   ["2027-08-17", "Raksha Bandhan", "gazetted"],
   ["2027-08-25", "Janmashtami", "gazetted"],
 
-  // SEPTEMBER
   ["2027-09-01", "Pehla Parkash Utsav", "restricted"],
   ["2027-09-04", "Ganesh Chaturthi / Samvatsari Diwas", "restricted"],
   ["2027-09-05", "Baba Jiwan Singh Ji's Birthday", "restricted"],
@@ -78,7 +67,6 @@ const HOLIDAYS_2027 = [
   ["2027-09-28", "Shaheed Bhagat Singh Ji's Birthday", "restricted"],
   ["2027-09-30", "Maharaja Agrasain Jayanti", "gazetted"],
 
-  // OCTOBER
   ["2027-10-02", "Gandhi Jayanti", "gazetted"],
   ["2027-10-07", "Dussehra (Mahashtami)", "restricted"],
   ["2027-10-09", "Dussehra", "gazetted"],
@@ -92,7 +80,6 @@ const HOLIDAYS_2027 = [
   ["2027-10-31", "Bhai Duj (Women employees)", "women"],
   ["2027-10-31", "Guru Gaddi Diwas", "restricted"],
 
-  // NOVEMBER
   ["2027-11-01", "New Punjab Day", "restricted"],
   ["2027-11-04", "Chhath Puja", "restricted"],
   ["2027-11-10", "Sant Namdev Ji's Birthday", "restricted"],
@@ -100,7 +87,6 @@ const HOLIDAYS_2027 = [
   ["2027-11-16", "Kartar Singh Sarabha Martyrdom Day", "gazetted"],
   ["2027-11-24", "Guru Teg Bahadur Martyrdom Day", "restricted"],
 
-  // DECEMBER
   ["2027-12-03", "Guru Teg Bahadur Ji's Martyrdom Day", "gazetted"],
   ["2027-12-24", "Christmas Eve", "restricted"],
   ["2027-12-25", "Christmas", "gazetted"],
@@ -124,19 +110,88 @@ const HOLIDAY_LABELS = {
   observance: "Important Day",
 };
 
+const ALLOWED_CATEGORIES = ["Personal", "Study", "Work", "Other"];
+
 const formatDate = (date) => {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
+
   return `${year}-${month}-${day}`;
+};
+
+const isValidDate = (value) => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+
+  return (
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day
+  );
+};
+
+const isValidTime = (value) =>
+  typeof value === "string" &&
+  /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+
+const createId = () => {
+  if (globalThis.crypto?.randomUUID) {
+    return globalThis.crypto.randomUUID();
+  }
+
+  return `event-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+};
+
+const sanitizeEvent = (event) => {
+  if (!event || typeof event !== "object" || Array.isArray(event)) {
+    return null;
+  }
+
+  if (
+    typeof event.title !== "string" ||
+    !event.title.trim() ||
+    !isValidDate(event.date) ||
+    !isValidTime(event.time)
+  ) {
+    return null;
+  }
+
+  const category = ALLOWED_CATEGORIES.includes(event.category)
+    ? event.category
+    : "Other";
+
+  return {
+    id: typeof event.id === "string" && event.id ? event.id : createId(),
+    title: event.title.trim().slice(0, 80),
+    date: event.date,
+    time: event.time,
+    category,
+    description:
+      typeof event.description === "string"
+        ? event.description.slice(0, 1000)
+        : "",
+    location:
+      typeof event.location === "string"
+        ? event.location.slice(0, 200)
+        : "",
+  };
 };
 
 const readEvents = () => {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     const parsed = saved ? JSON.parse(saved) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
+
+    if (!Array.isArray(parsed)) return [];
+
+    return parsed.map(sanitizeEvent).filter(Boolean);
+  } catch (error) {
+    console.error("Unable to read calendar events:", error);
     return [];
   }
 };
@@ -157,6 +212,7 @@ function CalendarPage() {
   const [currentDate, setCurrentDate] = useState(
     new Date(today.getFullYear(), today.getMonth(), 1)
   );
+
   const [selectedDate, setSelectedDate] = useState(todayKey);
   const [events, setEvents] = useState(readEvents);
   const [showForm, setShowForm] = useState(false);
@@ -165,6 +221,9 @@ function CalendarPage() {
     createEmptyForm(todayKey)
   );
 
+  const modalRef = useRef(null);
+  const previousFocusRef = useRef(null);
+
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
@@ -172,6 +231,54 @@ function CalendarPage() {
       console.error("Unable to save calendar events:", error);
     }
   }, [events]);
+
+  useEffect(() => {
+    if (!showForm) return;
+
+    previousFocusRef.current = document.activeElement;
+
+    const modal = modalRef.current;
+    const firstInput = modal?.querySelector(
+      "input:not([type='hidden']), select, textarea, button"
+    );
+
+    firstInput?.focus();
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setShowForm(false);
+      }
+
+      if (event.key === "Tab" && modal) {
+        const focusable = modal.querySelectorAll(
+          "input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])"
+        );
+
+        if (!focusable.length) return;
+
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (
+          !event.shiftKey &&
+          document.activeElement === last
+        ) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      previousFocusRef.current?.focus?.();
+    };
+  }, [showForm]);
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
@@ -191,29 +298,33 @@ function CalendarPage() {
 
     return Array.from({ length: totalCells }, (_, index) => {
       const day = index - startingDay + 1;
+
       if (day < 1 || day > daysInMonth) return null;
+
       return new Date(year, month, day);
     });
   }, [year, month]);
 
   const visibleHolidays = useMemo(
     () =>
-      HOLIDAYS_2027
-        .filter((holiday) =>
-          showRestricted || holiday[2] !== "restricted"
-        )
-        .map((holiday, index) => ({
-          id: `holiday-${index}`,
-          date: holiday[0],
-          title: holiday[1],
-          type: holiday[2],
-        })),
+      HOLIDAYS_2027.filter(
+        (holiday) => showRestricted || holiday[2] !== "restricted"
+      ).map((holiday, index) => ({
+        id: `holiday-${index}`,
+        date: holiday[0],
+        title: holiday[1],
+        type: holiday[2],
+      })),
     [showRestricted]
   );
 
-  const selectedEvents = events
-    .filter((event) => event.date === selectedDate)
-    .sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+  const selectedEvents = useMemo(
+    () =>
+      events
+        .filter((event) => event.date === selectedDate)
+        .sort((a, b) => a.time.localeCompare(b.time)),
+    [events, selectedDate]
+  );
 
   const selectedHolidays = visibleHolidays.filter(
     (holiday) => holiday.date === selectedDate
@@ -229,6 +340,7 @@ function CalendarPage() {
 
   const goToToday = () => {
     const now = new Date();
+
     setCurrentDate(new Date(now.getFullYear(), now.getMonth(), 1));
     setSelectedDate(formatDate(now));
   };
@@ -243,33 +355,37 @@ function CalendarPage() {
 
     const title = formData.title.trim();
 
-    if (!title || !formData.date || !formData.time) {
-      alert("Please complete all required fields.");
+    if (!title || !isValidDate(formData.date) || !isValidTime(formData.time)) {
+      alert("Please enter a valid title, date and time.");
       return;
     }
 
-    const parsedDate = new Date(`${formData.date}T00:00:00`);
-
-    if (Number.isNaN(parsedDate.getTime())) {
-      alert("Please enter a valid event date.");
+    if (!ALLOWED_CATEGORIES.includes(formData.category)) {
+      alert("Please select a valid category.");
       return;
     }
 
-    const newEvent = {
-      id: crypto.randomUUID(),
+    const newEvent = sanitizeEvent({
+      id: createId(),
       ...formData,
       title,
       description: formData.description.trim(),
       location: formData.location.trim(),
-    };
+    });
+
+    if (!newEvent) {
+      alert("Unable to create this event. Please check the details.");
+      return;
+    }
 
     setEvents((previousEvents) => [...previousEvents, newEvent]);
-    setSelectedDate(formData.date);
-    setCurrentDate(
-      new Date(parsedDate.getFullYear(), parsedDate.getMonth(), 1)
-    );
+    setSelectedDate(newEvent.date);
+
+    const [eventYear, eventMonth] = newEvent.date.split("-").map(Number);
+
+    setCurrentDate(new Date(eventYear, eventMonth - 1, 1));
     setShowForm(false);
-    setFormData(createEmptyForm(formData.date));
+    setFormData(createEmptyForm(newEvent.date));
   };
 
   const deleteEvent = (eventId) => {
@@ -284,17 +400,32 @@ function CalendarPage() {
     );
   };
 
-  const categoryClass = (category = "Other") =>
-    category.toLowerCase().replace(/\s+/g, "-");
+  const categoryClass = (category = "Other") => {
+    const safeCategory = ALLOWED_CATEGORIES.includes(category)
+      ? category
+      : "Other";
+
+    return safeCategory.toLowerCase();
+  };
 
   const dateHolidays = (dateKey) =>
     visibleHolidays.filter((holiday) => holiday.date === dateKey);
 
-  const holidayStyle = (type) => ({
-    backgroundColor: `${HOLIDAY_COLORS[type]}18`,
-    borderLeft: `3px solid ${HOLIDAY_COLORS[type]}`,
-    color: HOLIDAY_COLORS[type],
-  });
+  const holidayStyle = (type) => {
+    const color = HOLIDAY_COLORS[type] || HOLIDAY_COLORS.observance;
+
+    return {
+      backgroundColor: `${color}18`,
+      borderLeft: `3px solid ${color}`,
+      color,
+    };
+  };
+
+  const monthHolidayCount = visibleHolidays.filter((item) =>
+    item.date.startsWith(
+      `${year}-${String(month + 1).padStart(2, "0")}`
+    )
+  ).length;
 
   return (
     <div className="calendar-page">
@@ -332,12 +463,7 @@ function CalendarPage() {
             <div className="calendar-month-title">
               <h2>{monthName}</h2>
               <span>
-                {events.length} personal events ·{" "}
-                {visibleHolidays.filter((item) =>
-                  item.date.startsWith(
-                    `${year}-${String(month + 1).padStart(2, "0")}`
-                  )
-                ).length} holidays
+                {events.length} personal events · {monthHolidayCount} holidays
               </span>
             </div>
 
@@ -394,6 +520,7 @@ function CalendarPage() {
               const dayHolidays = dateHolidays(dateKey);
               const isToday = dateKey === todayKey;
               const isSelected = dateKey === selectedDate;
+              const totalEntries = dayEvents.length + dayHolidays.length;
 
               return (
                 <button
@@ -404,7 +531,7 @@ function CalendarPage() {
                     ${isSelected ? "is-selected" : ""}
                   `}
                   onClick={() => setSelectedDate(dateKey)}
-                  aria-label={`${date.getDate()} ${monthName}, ${dayEvents.length + dayHolidays.length} entries`}
+                  aria-label={`${date.getDate()} ${monthName}, ${totalEntries} entries`}
                   aria-pressed={isSelected}
                 >
                   <span className="calendar-day-number">
@@ -427,14 +554,15 @@ function CalendarPage() {
                       <span
                         key={item.id}
                         className={`calendar-event-dot ${categoryClass(item.category)}`}
+                        title={item.title}
                       >
                         {item.title}
                       </span>
                     ))}
 
-                    {dayHolidays.length + dayEvents.length > 4 && (
+                    {totalEntries > 4 && (
                       <span className="calendar-more-events">
-                        +{dayHolidays.length + dayEvents.length - 4} more
+                        +{totalEntries - 4} more
                       </span>
                     )}
                   </span>
@@ -591,13 +719,17 @@ function CalendarPage() {
           }}
         >
           <form
+            ref={modalRef}
             className="calendar-event-form"
             onSubmit={handleSubmit}
+            aria-labelledby="calendar-form-title"
+            aria-modal="true"
+            role="dialog"
           >
             <div className="calendar-form-header">
               <div>
                 <span className="calendar-eyebrow">CALENDAR</span>
-                <h2>Create new event</h2>
+                <h2 id="calendar-form-title">Create new event</h2>
               </div>
 
               <button
@@ -658,16 +790,16 @@ function CalendarPage() {
                   setFormData({ ...formData, category: event.target.value })
                 }
               >
-                <option>Personal</option>
-                <option>Study</option>
-                <option>Work</option>
-                <option>Other</option>
+                {ALLOWED_CATEGORIES.map((category) => (
+                  <option key={category}>{category}</option>
+                ))}
               </select>
             </label>
 
             <label>
               Location
               <input
+                maxLength={200}
                 placeholder="Optional location"
                 value={formData.location}
                 onChange={(event) =>
@@ -680,6 +812,7 @@ function CalendarPage() {
               Description
               <textarea
                 rows="3"
+                maxLength={1000}
                 placeholder="Add details about this event..."
                 value={formData.description}
                 onChange={(event) =>

@@ -30,16 +30,20 @@ function readStorage(key) {
   }
 }
 
+// Validates dates using local date components.
+// Avoids UTC date shifts.
 function isValidDate(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return false;
   }
 
-  const date = new Date(`${value}T00:00:00`);
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
 
   return (
-    !Number.isNaN(date.getTime()) &&
-    date.toISOString().slice(0, 10) === value
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day
   );
 }
 
@@ -123,30 +127,37 @@ export default function MiniCalendar({ onViewCalendar }) {
   }, [tasks, events]);
 
   const goToPreviousMonth = () => {
-    setCurrentMonth(
-      (previous) =>
-        new Date(
-          previous.getFullYear(),
-          previous.getMonth() - 1,
-          1
-        )
+    setCurrentMonth((previous) =>
+      new Date(
+        previous.getFullYear(),
+        previous.getMonth() - 1,
+        1
+      )
     );
   };
 
   const goToNextMonth = () => {
-    setCurrentMonth(
-      (previous) =>
-        new Date(
-          previous.getFullYear(),
-          previous.getMonth() + 1,
-          1
-        )
+    setCurrentMonth((previous) =>
+      new Date(
+        previous.getFullYear(),
+        previous.getMonth() + 1,
+        1
+      )
     );
   };
 
   const goToCurrentMonth = () => {
     const today = new Date();
-    setCurrentMonth(new Date(today.getFullYear(), today.getMonth(), 1));
+
+    setCurrentMonth(
+      new Date(today.getFullYear(), today.getMonth(), 1)
+    );
+  };
+
+  const handleDateClick = (dateString) => {
+    if (typeof onViewCalendar === "function") {
+      onViewCalendar(dateString);
+    }
   };
 
   return (
@@ -161,7 +172,8 @@ export default function MiniCalendar({ onViewCalendar }) {
           <button
             type="button"
             onClick={goToPreviousMonth}
-            aria-label="Previous month"
+            aria-label="Go to previous month"
+            title="Previous month"
           >
             <ChevronLeft size={17} />
           </button>
@@ -169,7 +181,8 @@ export default function MiniCalendar({ onViewCalendar }) {
           <button
             type="button"
             onClick={goToNextMonth}
-            aria-label="Next month"
+            aria-label="Go to next month"
+            title="Next month"
           >
             <ChevronRight size={17} />
           </button>
@@ -178,17 +191,24 @@ export default function MiniCalendar({ onViewCalendar }) {
 
       <div className="mini-calendar-weekdays">
         {WEEKDAYS.map((day) => (
-          <span key={day}>{day}</span>
+          <span key={day} aria-label={day}>
+            {day}
+          </span>
         ))}
       </div>
 
-      <div className="mini-calendar-grid">
+      <div
+        className="mini-calendar-grid"
+        role="group"
+        aria-label={`Calendar for ${monthName}`}
+      >
         {calendarDays.map((day, index) => {
           if (!day) {
             return (
               <span
                 key={`empty-${index}`}
                 className="mini-calendar-empty"
+                aria-hidden="true"
               />
             );
           }
@@ -201,7 +221,14 @@ export default function MiniCalendar({ onViewCalendar }) {
 
           const dateString = getLocalDateString(date);
           const isToday = dateString === todayString;
-          const itemTypes = Array.from(itemTypesByDate[dateString] || []);
+
+          const itemTypes = Array.from(
+            itemTypesByDate[dateString] || []
+          );
+
+          const itemNames = itemTypes.map(
+            (type) => ITEM_COLORS[type].name
+          );
 
           return (
             <button
@@ -213,19 +240,16 @@ export default function MiniCalendar({ onViewCalendar }) {
               ]
                 .filter(Boolean)
                 .join(" ")}
-              onClick={onViewCalendar}
+              onClick={() => handleDateClick(dateString)}
               title={
                 itemTypes.length
-                  ? `${dateString} — ${itemTypes
-                      .map((type) => ITEM_COLORS[type].name)
-                      .join(", ")}`
+                  ? `${dateString} — ${itemNames.join(", ")}`
                   : dateString
               }
-              aria-label={`${dateString}${
-                itemTypes.length
-                  ? `, ${itemTypes.map((type) => ITEM_COLORS[type].name).join(", ")}`
-                  : ""
+              aria-label={`${dateString}${isToday ? ", Today" : ""}${
+                itemNames.length ? `, ${itemNames.join(", ")}` : ""
               }`}
+              aria-current={isToday ? "date" : undefined}
             >
               <span>{day}</span>
 
@@ -274,7 +298,7 @@ export default function MiniCalendar({ onViewCalendar }) {
       <button
         type="button"
         className="mini-calendar-view-all"
-        onClick={onViewCalendar}
+        onClick={() => handleDateClick(todayString)}
       >
         <CalendarDays size={15} />
         View full calendar

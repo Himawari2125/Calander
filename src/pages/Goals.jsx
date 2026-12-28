@@ -1,5 +1,5 @@
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Target,
   Plus,
@@ -15,7 +15,22 @@ import {
   TrendingUp,
 } from "lucide-react";
 
+import { ITEM_COLORS } from "../utils/itemColors";
+
 const STORAGE_KEY = "calander_goals";
+
+const CATEGORIES = [
+  "Personal",
+  "Academic",
+  "Career",
+  "Fitness",
+  "Learning",
+  "Project",
+  "Financial",
+  "Other",
+];
+
+const PRIORITIES = ["Low", "Medium", "High"];
 
 const emptyForm = {
   title: "",
@@ -26,8 +41,89 @@ const emptyForm = {
   progress: 0,
 };
 
-const clampProgress = (value) =>
-  Math.min(100, Math.max(0, Number(value) || 0));
+const GOAL_COLOR = ITEM_COLORS.goal;
+
+const clampProgress = (value) => {
+  const number = Number(value);
+
+  if (!Number.isFinite(number)) return 0;
+
+  return Math.min(100, Math.max(0, number));
+};
+
+const isValidDate = (value) => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+
+  return (
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day
+  );
+};
+
+const getTodayString = () => {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
+
+const createId = () => {
+  if (globalThis.crypto?.randomUUID) {
+    return globalThis.crypto.randomUUID();
+  }
+
+  return `goal-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+};
+
+const sanitizeGoal = (goal) => {
+  if (!goal || typeof goal !== "object" || Array.isArray(goal)) {
+    return null;
+  }
+
+  const title =
+    typeof goal.title === "string" ? goal.title.trim() : "";
+
+  if (!title) return null;
+
+  const progress = clampProgress(goal.progress);
+
+  const category = CATEGORIES.includes(goal.category)
+    ? goal.category
+    : "Personal";
+
+  const priority = PRIORITIES.includes(goal.priority)
+    ? goal.priority
+    : "Medium";
+
+  const targetDate = isValidDate(goal.targetDate)
+    ? goal.targetDate
+    : "";
+
+  return {
+    id:
+      typeof goal.id === "string" && goal.id
+        ? goal.id
+        : createId(),
+    title: title.slice(0, 100),
+    description:
+      typeof goal.description === "string"
+        ? goal.description.slice(0, 2000)
+        : "",
+    category,
+    priority,
+    targetDate,
+    progress,
+    completed: Boolean(goal.completed) || progress === 100,
+  };
+};
 
 const readGoals = () => {
   try {
@@ -39,23 +135,37 @@ const readGoals = () => {
 
     if (!Array.isArray(parsed)) return [];
 
-    return parsed.map((goal) => {
-      const progress = clampProgress(goal.progress);
-
-      return {
-        ...goal,
-        title: goal.title || "",
-        description: goal.description || "",
-        category: goal.category || "Personal",
-        priority: goal.priority || "Medium",
-        targetDate: goal.targetDate || "",
-        progress,
-        completed: Boolean(goal.completed) || progress === 100,
-      };
-    });
-  } catch {
+    return parsed.map(sanitizeGoal).filter(Boolean);
+  } catch (error) {
+    console.error("Unable to read goals:", error);
     return [];
   }
+};
+
+const formatDate = (date) => {
+  if (!isValidDate(date)) return "No target date";
+
+  const [year, month, day] = date.split("-").map(Number);
+
+  return new Date(year, month - 1, day).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+const getDeadlineStatus = (date, completed) => {
+  if (completed) return "Completed";
+  if (!date) return "No deadline";
+
+  if (!isValidDate(date)) return "No deadline";
+
+  const today = getTodayString();
+
+  if (date < today) return "Overdue";
+  if (date === today) return "Due today";
+
+  return "Upcoming";
 };
 
 function Goals() {
@@ -66,6 +176,9 @@ function Goals() {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState({ ...emptyForm });
 
+  const modalRef = useRef(null);
+  const previousFocusRef = useRef(null);
+
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(goals));
@@ -74,7 +187,75 @@ function Goals() {
     }
   }, [goals]);
 
-  const completedGoals = goals.filter((goal) => goal.completed).length;
+  // Refresh when another browser tab changes the goals.
+  useEffect(() => {
+    const refreshGoals = () => {
+      setGoals(readGoals());
+    };
+
+    window.addEventListener("storage", refreshGoals);
+    window.addEventListener("focus", refreshGoals);
+
+    return () => {
+      window.removeEventListener("storage", refreshGoals);
+      window.removeEventListener("focus", refreshGoals);
+    };
+  }, []);
+
+  // Modal keyboard and focus handling.
+  useEffect(() => {
+    if (!showModal) return;
+
+    previousFocusRef.current = document.activeElement;
+
+    const modal = modalRef.current;
+    const firstInput = modal?.querySelector(
+      "input:not([type='hidden']), textarea, select, button"
+    );
+
+    firstInput?.focus();
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        closeModal();
+      }
+
+      if (event.key === "Tab" && modal) {
+        const focusable = modal.querySelectorAll(
+          "input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled])"
+        );
+
+        if (!focusable.length) return;
+
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (
+          !event.shiftKey &&
+          document.activeElement === last
+        ) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      previousFocusRef.current?.focus?.();
+    };
+  }, [showModal]);
+
+  const completedGoals = useMemo(
+    () => goals.filter((goal) => goal.completed).length,
+    [goals]
+  );
+
   const activeGoals = goals.length - completedGoals;
 
   const averageProgress = goals.length
@@ -85,9 +266,9 @@ function Goals() {
     : 0;
 
   const filteredGoals = useMemo(() => {
-    return goals.filter((goal) => {
-      const searchText = search.toLowerCase();
+    const searchText = search.trim().toLowerCase();
 
+    return goals.filter((goal) => {
       const matchesSearch =
         goal.title.toLowerCase().includes(searchText) ||
         goal.description.toLowerCase().includes(searchText);
@@ -112,12 +293,12 @@ function Goals() {
     setEditingId(goal.id);
 
     setForm({
-      title: goal.title || "",
-      description: goal.description || "",
-      category: goal.category || "Personal",
-      priority: goal.priority || "Medium",
-      targetDate: goal.targetDate || "",
-      progress: goal.progress ?? 0,
+      title: goal.title,
+      description: goal.description,
+      category: goal.category,
+      priority: goal.priority,
+      targetDate: goal.targetDate,
+      progress: goal.progress,
     });
 
     setShowModal(true);
@@ -134,31 +315,61 @@ function Goals() {
 
     const title = form.title.trim();
 
-    if (!title) return;
+    if (!title) {
+      alert("Please enter a goal title.");
+      return;
+    }
+
+    if (
+      form.targetDate &&
+      !isValidDate(form.targetDate)
+    ) {
+      alert("Please enter a valid target date.");
+      return;
+    }
+
+    if (!CATEGORIES.includes(form.category)) {
+      alert("Please select a valid category.");
+      return;
+    }
+
+    if (!PRIORITIES.includes(form.priority)) {
+      alert("Please select a valid priority.");
+      return;
+    }
 
     const progress = clampProgress(form.progress);
 
-    const updatedGoal = {
+    const updatedGoal = sanitizeGoal({
       ...form,
       title,
       description: form.description.trim(),
       progress,
       completed: progress === 100,
-    };
+    });
+
+    if (!updatedGoal) {
+      alert("Unable to save this goal. Please check the details.");
+      return;
+    }
 
     if (editingId !== null) {
       setGoals((previous) =>
         previous.map((goal) =>
           goal.id === editingId
-            ? { ...goal, ...updatedGoal }
+            ? {
+                ...goal,
+                ...updatedGoal,
+                id: editingId,
+              }
             : goal
         )
       );
     } else {
       setGoals((previous) => [
         {
-          id: crypto.randomUUID(),
           ...updatedGoal,
+          id: createId(),
         },
         ...previous,
       ]);
@@ -211,41 +422,8 @@ function Goals() {
     );
   };
 
-  const formatDate = (date) => {
-    if (!date) return "No target date";
-
-    const parsedDate = new Date(`${date}T00:00:00`);
-
-    if (Number.isNaN(parsedDate.getTime())) {
-      return "Invalid date";
-    }
-
-    return parsedDate.toLocaleDateString("en-IN", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-  };
-
-  const getDeadlineStatus = (date, completed) => {
-    if (completed) return "Completed";
-    if (!date) return "No deadline";
-
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const target = new Date(`${date}T00:00:00`);
-
-    if (Number.isNaN(target.getTime())) return "No deadline";
-    if (target < today) return "Overdue";
-    if (target.getTime() === today.getTime()) return "Due today";
-
-    return "Upcoming";
-  };
-
   return (
     <div className="goals-page">
-
       <div className="page-header">
         <div>
           <h1>Goals</h1>
@@ -262,11 +440,19 @@ function Goals() {
         </button>
       </div>
 
+      {/* Statistics */}
       <div className="stats-grid">
         <div className="stat-card">
-          <div className="stat-icon purple">
+          <div
+            className="stat-icon"
+            style={{
+              color: GOAL_COLOR.color,
+              backgroundColor: GOAL_COLOR.background,
+            }}
+          >
             <Target size={22} />
           </div>
+
           <div>
             <p>Total Goals</p>
             <h2>{goals.length}</h2>
@@ -274,9 +460,16 @@ function Goals() {
         </div>
 
         <div className="stat-card">
-          <div className="stat-icon blue">
+          <div
+            className="stat-icon"
+            style={{
+              color: GOAL_COLOR.color,
+              backgroundColor: GOAL_COLOR.background,
+            }}
+          >
             <TrendingUp size={22} />
           </div>
+
           <div>
             <p>Active Goals</p>
             <h2>{activeGoals}</h2>
@@ -284,9 +477,16 @@ function Goals() {
         </div>
 
         <div className="stat-card">
-          <div className="stat-icon green">
+          <div
+            className="stat-icon"
+            style={{
+              color: GOAL_COLOR.color,
+              backgroundColor: GOAL_COLOR.background,
+            }}
+          >
             <Trophy size={22} />
           </div>
+
           <div>
             <p>Completed Goals</p>
             <h2>{completedGoals}</h2>
@@ -294,9 +494,16 @@ function Goals() {
         </div>
 
         <div className="stat-card">
-          <div className="stat-icon orange">
+          <div
+            className="stat-icon"
+            style={{
+              color: GOAL_COLOR.color,
+              backgroundColor: GOAL_COLOR.background,
+            }}
+          >
             <Flag size={22} />
           </div>
+
           <div>
             <p>Average Progress</p>
             <h2>{averageProgress}%</h2>
@@ -304,6 +511,7 @@ function Goals() {
         </div>
       </div>
 
+      {/* Search and Filters */}
       <div className="goals-toolbar">
         <div className="goals-search">
           <Search size={18} />
@@ -313,6 +521,7 @@ function Goals() {
             placeholder="Search goals..."
             value={search}
             onChange={(event) => setSearch(event.target.value)}
+            aria-label="Search goals"
           />
         </div>
 
@@ -417,7 +626,10 @@ function Goals() {
                 <div className="goal-progress-track">
                   <div
                     className="goal-progress-fill"
-                    style={{ width: `${goal.progress}%` }}
+                    style={{
+                      width: `${goal.progress}%`,
+                      backgroundColor: GOAL_COLOR.color,
+                    }}
                   />
                 </div>
 
@@ -483,23 +695,27 @@ function Goals() {
         </div>
       )}
 
+      {/* Create / Edit Modal */}
       {showModal && (
         <div
           className="modal-overlay"
-          onClick={(event) => {
+          onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
               closeModal();
             }
           }}
         >
-          <div className="modal-content goal-modal">
-
+          <div
+            ref={modalRef}
+            className="modal-content goal-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="goal-modal-title"
+          >
             <div className="modal-header">
               <div>
-                <h2>
-                  {editingId !== null
-                    ? "Edit Goal"
-                    : "Create New Goal"}
+                <h2 id="goal-modal-title">
+                  {editingId !== null ? "Edit Goal" : "Create New Goal"}
                 </h2>
                 <p>Define your goal and track your progress.</p>
               </div>
@@ -516,9 +732,10 @@ function Goals() {
 
             <form onSubmit={handleSubmit}>
               <div className="form-group">
-                <label>Goal Title *</label>
+                <label htmlFor="goal-title">Goal Title *</label>
 
                 <input
+                  id="goal-title"
                   type="text"
                   placeholder="Enter your goal"
                   value={form.title}
@@ -534,11 +751,13 @@ function Goals() {
               </div>
 
               <div className="form-group">
-                <label>Description</label>
+                <label htmlFor="goal-description">Description</label>
 
                 <textarea
+                  id="goal-description"
                   placeholder="Describe what you want to achieve..."
                   rows="3"
+                  maxLength={2000}
                   value={form.description}
                   onChange={(event) =>
                     setForm({
@@ -551,9 +770,10 @@ function Goals() {
 
               <div className="form-row">
                 <div className="form-group">
-                  <label>Category</label>
+                  <label htmlFor="goal-category">Category</label>
 
                   <select
+                    id="goal-category"
                     value={form.category}
                     onChange={(event) =>
                       setForm({
@@ -562,21 +782,17 @@ function Goals() {
                       })
                     }
                   >
-                    <option>Personal</option>
-                    <option>Academic</option>
-                    <option>Career</option>
-                    <option>Fitness</option>
-                    <option>Learning</option>
-                    <option>Project</option>
-                    <option>Financial</option>
-                    <option>Other</option>
+                    {CATEGORIES.map((category) => (
+                      <option key={category}>{category}</option>
+                    ))}
                   </select>
                 </div>
 
                 <div className="form-group">
-                  <label>Priority</label>
+                  <label htmlFor="goal-priority">Priority</label>
 
                   <select
+                    id="goal-priority"
                     value={form.priority}
                     onChange={(event) =>
                       setForm({
@@ -585,18 +801,19 @@ function Goals() {
                       })
                     }
                   >
-                    <option>Low</option>
-                    <option>Medium</option>
-                    <option>High</option>
+                    {PRIORITIES.map((priority) => (
+                      <option key={priority}>{priority}</option>
+                    ))}
                   </select>
                 </div>
               </div>
 
               <div className="form-row">
                 <div className="form-group">
-                  <label>Target Date</label>
+                  <label htmlFor="goal-date">Target Date</label>
 
                   <input
+                    id="goal-date"
                     type="date"
                     value={form.targetDate}
                     onChange={(event) =>
@@ -609,9 +826,10 @@ function Goals() {
                 </div>
 
                 <div className="form-group">
-                  <label>Progress (%)</label>
+                  <label htmlFor="goal-progress">Progress (%)</label>
 
                   <input
+                    id="goal-progress"
                     type="number"
                     min="0"
                     max="100"
@@ -639,13 +857,10 @@ function Goals() {
                   type="submit"
                   className="primary-button"
                 >
-                  {editingId !== null
-                    ? "Save Changes"
-                    : "Create Goal"}
+                  {editingId !== null ? "Save Changes" : "Create Goal"}
                 </button>
               </div>
             </form>
-
           </div>
         </div>
       )}

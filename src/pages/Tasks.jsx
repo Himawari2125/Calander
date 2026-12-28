@@ -1,5 +1,5 @@
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Plus,
   Search,
@@ -13,8 +13,10 @@ import {
   ListTodo,
   Clock,
 } from "lucide-react";
+import { ITEM_COLORS } from "../utils/itemColors";
 
 const STORAGE_KEY = "calander_tasks";
+const TASK_COLOR = ITEM_COLORS.task;
 
 const emptyForm = {
   title: "",
@@ -25,6 +27,73 @@ const emptyForm = {
 };
 
 const VALID_PRIORITIES = ["Low", "Medium", "High"];
+const VALID_CATEGORIES = ["Study", "Work", "Project", "Personal"];
+
+function createId() {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+
+  return `task-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function isValidDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+
+  return (
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day
+  );
+}
+
+function formatDate(value) {
+  if (!isValidDate(value)) return "No deadline";
+
+  const [year, month, day] = value.split("-").map(Number);
+
+  return new Date(year, month - 1, day).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function sanitizeTask(task) {
+  if (!task || typeof task !== "object" || Array.isArray(task)) {
+    return null;
+  }
+
+  const title = String(task.title || "").trim();
+
+  if (!title) return null;
+
+  const deadline = String(task.deadline || task.dueDate || "");
+
+  return {
+    id:
+      typeof task.id === "string" || typeof task.id === "number"
+        ? String(task.id)
+        : createId(),
+    title: title.slice(0, 150),
+    description: String(task.description || "").slice(0, 1000),
+    category: VALID_CATEGORIES.includes(task.category)
+      ? task.category
+      : "Study",
+    priority: VALID_PRIORITIES.includes(task.priority)
+      ? task.priority
+      : "Medium",
+    deadline: isValidDate(deadline) ? deadline : "",
+    completed: Boolean(task.completed),
+    createdAt:
+      typeof task.createdAt === "string" ? task.createdAt : "",
+  };
+}
 
 function loadTasks() {
   try {
@@ -36,40 +105,11 @@ function loadTasks() {
 
     if (!Array.isArray(parsed)) return [];
 
-    return parsed
-      .filter((task) => task && typeof task === "object")
-      .map((task) => ({
-        ...task,
-        id: task.id || crypto.randomUUID(),
-        title: String(task.title || ""),
-        description: String(task.description || ""),
-        category: String(task.category || "Study"),
-        priority: VALID_PRIORITIES.includes(task.priority)
-          ? task.priority
-          : "Medium",
-        deadline: String(task.deadline || task.dueDate || ""),
-        completed: Boolean(task.completed),
-      }));
+    return parsed.map(sanitizeTask).filter(Boolean);
   } catch (error) {
     console.error("Unable to load tasks:", error);
     return [];
   }
-}
-
-function formatDate(date) {
-  if (!date) return "No deadline";
-
-  const parsedDate = new Date(`${date}T00:00:00`);
-
-  if (Number.isNaN(parsedDate.getTime())) {
-    return "No deadline";
-  }
-
-  return parsedDate.toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
 }
 
 function Tasks({ createRequest = 0 }) {
@@ -81,6 +121,9 @@ function Tasks({ createRequest = 0 }) {
   const [editingTaskId, setEditingTaskId] = useState(null);
   const [form, setForm] = useState({ ...emptyForm });
 
+  const modalRef = useRef(null);
+  const previousFocusRef = useRef(null);
+
   // Save tasks whenever the task list changes.
   useEffect(() => {
     try {
@@ -90,29 +133,99 @@ function Tasks({ createRequest = 0 }) {
     }
   }, [tasks]);
 
-  // Close the editor using the Escape key.
+  const closeEditor = useCallback(() => {
+    setShowEditor(false);
+    setEditingTaskId(null);
+    setForm({ ...emptyForm });
+  }, []);
+
+  const openNewTask = useCallback(() => {
+    previousFocusRef.current = document.activeElement;
+    setEditingTaskId(null);
+    setForm({ ...emptyForm });
+    setShowEditor(true);
+  }, []);
+
+  const openEditTask = (task) => {
+    previousFocusRef.current = document.activeElement;
+
+    setEditingTaskId(task.id);
+    setForm({
+      title: task.title,
+      description: task.description,
+      category: task.category,
+      priority: task.priority,
+      deadline: task.deadline,
+    });
+
+    setShowEditor(true);
+  };
+
+  // Handle Escape, trap keyboard focus, and restore focus on close.
   useEffect(() => {
     if (!showEditor) return undefined;
 
-    const handleEscape = (event) => {
+    const modal = modalRef.current;
+
+    const focusableSelector = [
+      "button:not([disabled])",
+      "input:not([disabled])",
+      "select:not([disabled])",
+      "textarea:not([disabled])",
+      '[tabindex]:not([tabindex="-1"])',
+    ].join(",");
+
+    const focusFirstElement = () => {
+      const elements = modal?.querySelectorAll(focusableSelector);
+      elements?.[0]?.focus();
+    };
+
+    focusFirstElement();
+
+    const handleKeyDown = (event) => {
       if (event.key === "Escape") {
         closeEditor();
+        return;
+      }
+
+      if (event.key !== "Tab" || !modal) return;
+
+      const elements = Array.from(
+        modal.querySelectorAll(focusableSelector)
+      );
+
+      if (elements.length === 0) return;
+
+      const first = elements[0];
+      const last = elements[elements.length - 1];
+
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (
+        !event.shiftKey &&
+        document.activeElement === last
+      ) {
+        event.preventDefault();
+        first.focus();
       }
     };
 
-    window.addEventListener("keydown", handleEscape);
+    window.addEventListener("keydown", handleKeyDown);
 
     return () => {
-      window.removeEventListener("keydown", handleEscape);
+      window.removeEventListener("keydown", handleKeyDown);
+      previousFocusRef.current?.focus?.();
+      previousFocusRef.current = null;
     };
-  }, [showEditor]);
+  }, [showEditor, closeEditor]);
 
   // Open the task editor when Navbar requests a new task.
   useEffect(() => {
     if (createRequest > 0) {
       openNewTask();
     }
-  }, [createRequest]);
+  }, [createRequest, openNewTask]);
 
   const totalTasks = tasks.length;
 
@@ -128,9 +241,9 @@ function Tasks({ createRequest = 0 }) {
       : Math.round((completedTasks / totalTasks) * 100);
 
   const filteredTasks = useMemo(() => {
-    return tasks.filter((task) => {
-      const searchText = search.trim().toLowerCase();
+    const searchText = search.trim().toLowerCase();
 
+    return tasks.filter((task) => {
       const matchesSearch =
         task.title.toLowerCase().includes(searchText) ||
         task.description.toLowerCase().includes(searchText) ||
@@ -145,32 +258,6 @@ function Tasks({ createRequest = 0 }) {
       return matchesSearch && matchesFilter;
     });
   }, [tasks, search, activeFilter]);
-
-  const closeEditor = () => {
-    setShowEditor(false);
-    setEditingTaskId(null);
-    setForm({ ...emptyForm });
-  };
-
-  const openNewTask = () => {
-    setEditingTaskId(null);
-    setForm({ ...emptyForm });
-    setShowEditor(true);
-  };
-
-  const openEditTask = (task) => {
-    setEditingTaskId(task.id);
-
-    setForm({
-      title: task.title,
-      description: task.description,
-      category: task.category,
-      priority: task.priority,
-      deadline: task.deadline,
-    });
-
-    setShowEditor(true);
-  };
 
   const updateForm = (field, value) => {
     setForm((previous) => ({
@@ -187,9 +274,15 @@ function Tasks({ createRequest = 0 }) {
     if (!trimmedTitle) return;
 
     const updatedTask = {
-      ...form,
-      title: trimmedTitle,
-      description: form.description.trim(),
+      title: trimmedTitle.slice(0, 150),
+      description: form.description.trim().slice(0, 1000),
+      category: VALID_CATEGORIES.includes(form.category)
+        ? form.category
+        : "Study",
+      priority: VALID_PRIORITIES.includes(form.priority)
+        ? form.priority
+        : "Medium",
+      deadline: isValidDate(form.deadline) ? form.deadline : "",
     };
 
     if (editingTaskId !== null) {
@@ -202,7 +295,7 @@ function Tasks({ createRequest = 0 }) {
       );
     } else {
       const newTask = {
-        id: crypto.randomUUID(),
+        id: createId(),
         ...updatedTask,
         completed: false,
         createdAt: new Date().toISOString(),
@@ -261,7 +354,13 @@ function Tasks({ createRequest = 0 }) {
 
       <div className="tasks-stats">
         <div className="stat-card">
-          <div className="stat-icon blue">
+          <div
+            className="stat-icon"
+            style={{
+              color: TASK_COLOR.color,
+              background: TASK_COLOR.background,
+            }}
+          >
             <ListTodo size={22} />
           </div>
           <div>
@@ -271,7 +370,13 @@ function Tasks({ createRequest = 0 }) {
         </div>
 
         <div className="stat-card">
-          <div className="stat-icon orange">
+          <div
+            className="stat-icon"
+            style={{
+              color: TASK_COLOR.color,
+              background: TASK_COLOR.background,
+            }}
+          >
             <Clock size={22} />
           </div>
           <div>
@@ -281,7 +386,13 @@ function Tasks({ createRequest = 0 }) {
         </div>
 
         <div className="stat-card">
-          <div className="stat-icon green">
+          <div
+            className="stat-icon"
+            style={{
+              color: TASK_COLOR.color,
+              background: TASK_COLOR.background,
+            }}
+          >
             <CheckCircle2 size={22} />
           </div>
           <div>
@@ -291,7 +402,13 @@ function Tasks({ createRequest = 0 }) {
         </div>
 
         <div className="stat-card">
-          <div className="stat-icon purple">
+          <div
+            className="stat-icon"
+            style={{
+              color: TASK_COLOR.color,
+              background: TASK_COLOR.background,
+            }}
+          >
             <Flag size={22} />
           </div>
           <div>
@@ -452,6 +569,7 @@ function Tasks({ createRequest = 0 }) {
         >
           <div
             className="task-modal"
+            ref={modalRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="task-modal-title"
@@ -487,7 +605,6 @@ function Tasks({ createRequest = 0 }) {
                   updateForm("title", event.target.value)
                 }
                 required
-                autoFocus
               />
 
               <label htmlFor="task-description">

@@ -7,28 +7,69 @@ import {
   MoreVertical,
 } from "lucide-react";
 
+import { ITEM_COLORS } from "../utils/itemColors";
+
+function formatDeadline(deadline) {
+  if (!deadline) return "No deadline";
+
+  // Preserve the existing fallback labels.
+  if (deadline === "Today" || deadline === "Tomorrow") {
+    return deadline;
+  }
+
+  // Format YYYY-MM-DD using local date components.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(deadline)) {
+    const [year, month, day] = deadline.split("-").map(Number);
+    const date = new Date(year, month - 1, day);
+
+    if (
+      date.getFullYear() !== year ||
+      date.getMonth() !== month - 1 ||
+      date.getDate() !== day
+    ) {
+      return deadline;
+    }
+
+    return date.toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  }
+
+  return deadline;
+}
+
 function TaskCard({
-  title = "Complete assignment",
-  description = "Finish the pending work and review the final submission.",
+  title = "Untitled task",
+  description = "",
   category = "Study",
   priority = "Medium",
-  deadline = "Today",
+  deadline,
   completed = false,
   onComplete,
   onMenuClick,
 }) {
-  const priorityClass = String(priority).toLowerCase();
+  const priorityClass = ["low", "medium", "high"].includes(
+    String(priority).toLowerCase()
+  )
+    ? String(priority).toLowerCase()
+    : "medium";
 
   const handleComplete = () => {
-    if (onComplete) {
+    if (typeof onComplete === "function") {
       onComplete(!completed);
     }
   };
 
   return (
-    <div className={`task-card ${completed ? "task-completed" : ""}`}>
+    <div
+      className={`task-card ${completed ? "task-completed" : ""}`}
+      style={{
+        borderLeft: `3px solid ${ITEM_COLORS.task.color}`,
+      }}
+    >
       <div className="task-card-main">
-
         <button
           type="button"
           className="task-checkbox"
@@ -37,23 +78,35 @@ function TaskCard({
             completed ? "Mark task incomplete" : "Mark task complete"
           }
           aria-pressed={completed}
+          disabled={!onComplete}
+          style={{
+            color: completed ? ITEM_COLORS.task.color : undefined,
+          }}
         >
           {completed ? <Check size={18} /> : <Circle size={18} />}
         </button>
 
         <div className="task-content">
-          <h3>{title}</h3>
+          <h3>{title || "Untitled task"}</h3>
 
-          <p>{description}</p>
+          {description && <p>{description}</p>}
 
           <div className="task-details">
-            <span className="task-category">
-              {category}
-            </span>
+            {category && (
+              <span
+                className="task-category"
+                style={{
+                  backgroundColor: ITEM_COLORS.task.background,
+                  color: ITEM_COLORS.task.color,
+                }}
+              >
+                {category}
+              </span>
+            )}
 
             <span className="task-deadline">
               <CalendarDays size={14} />
-              {deadline}
+              {formatDeadline(deadline)}
             </span>
 
             <span className={`task-priority ${priorityClass}`}>
@@ -63,16 +116,16 @@ function TaskCard({
           </div>
         </div>
 
-        <button
-          type="button"
-          className="task-menu-button"
-          aria-label="More task options"
-          onClick={onMenuClick}
-          disabled={!onMenuClick}
-        >
-          <MoreVertical size={19} />
-        </button>
-
+        {onMenuClick && (
+          <button
+            type="button"
+            className="task-menu-button"
+            aria-label={`More options for ${title || "task"}`}
+            onClick={onMenuClick}
+          >
+            <MoreVertical size={19} />
+          </button>
+        )}
       </div>
     </div>
   );

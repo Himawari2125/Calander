@@ -30,9 +30,17 @@ function Sidebar({
   onClose,
 }) {
   const handleNavigation = (page) => {
+    if (typeof setActivePage !== "function") return;
+
     setActivePage(page);
 
-    if (onClose) {
+    if (typeof onClose === "function") {
+      onClose();
+    }
+  };
+
+  const closeSidebar = () => {
+    if (typeof onClose === "function") {
       onClose();
     }
   };
@@ -44,12 +52,15 @@ function Sidebar({
           type="button"
           className="sidebar-overlay"
           aria-label="Close sidebar"
-          onClick={onClose}
+          onClick={closeSidebar}
+          tabIndex={-1}
         />
       )}
 
       <aside
         className={`sidebar ${isMobileOpen ? "mobile-open" : ""}`}
+        aria-label="Main sidebar"
+        aria-hidden={!isMobileOpen && undefined}
       >
         <div className="sidebar-mobile-header">
           <div className="sidebar-heading">WORKSPACE</div>
@@ -57,16 +68,17 @@ function Sidebar({
           <button
             type="button"
             className="sidebar-close"
-            onClick={onClose}
+            onClick={closeSidebar}
             aria-label="Close sidebar"
           >
             <X size={20} />
           </button>
         </div>
 
-        <nav className="sidebar-nav">
+        <nav className="sidebar-nav" aria-label="Main navigation">
           {navItems.map((item) => {
             const Icon = item.Icon;
+            const isActive = activePage === item.id;
 
             return (
               <button
@@ -74,12 +86,13 @@ function Sidebar({
                 type="button"
                 onClick={() => handleNavigation(item.id)}
                 className={
-                  activePage === item.id
+                  isActive
                     ? "sidebar-link active"
                     : "sidebar-link"
                 }
+                aria-current={isActive ? "page" : undefined}
               >
-                <Icon size={19} />
+                <Icon size={19} aria-hidden="true" />
                 <span>{item.label}</span>
               </button>
             );
@@ -95,8 +108,11 @@ function Sidebar({
                 ? "sidebar-link active"
                 : "sidebar-link"
             }
+            aria-current={
+              activePage === "settings" ? "page" : undefined
+            }
           >
-            <Settings size={19} />
+            <Settings size={19} aria-hidden="true" />
             <span>Settings</span>
           </button>
 
